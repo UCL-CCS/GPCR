@@ -1,0 +1,128 @@
+; _02_relaxed_pes_template_step2_v9.mdp
+; GROMACS-CP2K QM/MM energy minimization for PES scan - STEP 2 (T1 → TH)
+;
+; Step 2: Amide protonation by catalytic water
+;   - RC1 (SCANNED): Water_H → THR:N distance (proton transfer from water)
+;   - RC2 (HELD):    Leu:C → Thr:OG1 (keep oxazolidine ring C-O bond)
+;   - RC3 (HELD):    His:ND1 → Thr:HG1 (keep proton on His)
+;
+; The holding restraints prevent T1 from collapsing back to R.
+; Only RC1 is varied across scan points; RC2 and RC3 are fixed at T1 values.
+
+; ============================================================================
+; Run control
+; ============================================================================
+integrator              = steep
+nsteps                  = 20000
+emtol                   = 500.0
+emstep                  = 0.0001
+
+; ============================================================================
+; Output control
+; ============================================================================
+nstxout                 = 0
+nstvout                 = 0
+nstfout                 = 0
+nstxout-compressed      = 100
+nstlog                  = 10
+nstenergy               = 10
+
+; ============================================================================
+; Neighbor searching
+; ============================================================================
+cutoff-scheme           = Verlet
+nstlist                 = 40
+pbc                     = xyz
+verlet-buffer-tolerance = 0.005
+
+; ============================================================================
+; Electrostatics
+; ============================================================================
+coulombtype             = PME
+rcoulomb                = 1.2
+fourierspacing          = 0.12
+pme-order               = 4
+
+; ============================================================================
+; VdW
+; ============================================================================
+vdwtype                 = Cut-off
+vdw-modifier            = Force-switch
+rvdw                    = 1.2
+rvdw-switch             = 1.0
+
+; ============================================================================
+; Temperature/Pressure (off for minimization)
+; ============================================================================
+tcoupl                  = no
+pcoupl                  = no
+
+; ============================================================================
+; Constraints
+; ============================================================================
+constraints             = none
+
+; ============================================================================
+; FROZEN ATOMS
+; ============================================================================
+freezegrps              = frozen_outer
+freezedim               = Y Y Y
+
+; ============================================================================
+; PULL CODE - 3 reaction coordinates
+;   RC1: Water_H → Amide_N  (SCANNED - proton donation from water)
+;   RC2: Leu_C → Thr_OG1    (HELD - keep ring closed)
+;   RC3: His_ND1 → Thr_HG1  (HELD - keep proton on His)
+; ============================================================================
+pull                    = yes
+pull-nstxout            = 10
+pull-nstfout            = 10
+pull-ngroups            = 6
+pull-ncoords            = 3
+
+; --- Pull groups (6 atoms) ---
+pull-group1-name        = __WATER_H_GROUP__
+pull-group2-name        = __AMIDE_N_GROUP__
+pull-group3-name        = Leu382_C
+pull-group4-name        = Thr383_OG1
+pull-group5-name        = His381_ND1
+pull-group6-name        = Thr383_HG1
+
+; RC1: Water H → Amide N (SCANNED)
+pull-coord1-type        = umbrella
+pull-coord1-geometry    = distance
+pull-coord1-dim         = Y Y Y
+pull-coord1-groups      = 1 2
+pull-coord1-k           = 250000
+pull-coord1-init        = __RC1__
+pull-coord1-start       = no
+pull-coord1-rate        = 0
+
+; RC2: Leu:C → Thr:OG1 (HELD at T1 value)
+pull-coord2-type        = umbrella
+pull-coord2-geometry    = distance
+pull-coord2-dim         = Y Y Y
+pull-coord2-groups      = 3 4
+pull-coord2-k           = 250000
+pull-coord2-init        = __RC2_HOLD__
+pull-coord2-start       = no
+pull-coord2-rate        = 0
+
+; RC3: His:ND1 → Thr:HG1 (HELD at T1 value)
+pull-coord3-type        = umbrella
+pull-coord3-geometry    = distance
+pull-coord3-dim         = Y Y Y
+pull-coord3-groups      = 5 6
+pull-coord3-k           = 250000
+pull-coord3-init        = __RC3_HOLD__
+pull-coord3-start       = no
+pull-coord3-rate        = 0
+
+; ============================================================================
+; CP2K QM/MM
+; ============================================================================
+qmmm-cp2k-active        = true
+qmmm-cp2k-qmgroup       = QMatoms
+qmmm-cp2k-qmmethod      = INPUT
+qmmm-cp2k-qmcharge      = __QM_CHARGE__
+qmmm-cp2k-qmmultiplicity = 1
