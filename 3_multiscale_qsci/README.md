@@ -117,6 +117,29 @@ counts. See the top-level `DATA.md`.
 - **QPU results are hardware- and time-dependent.** Raw counts are saved after
   every sample so a partial run is recoverable.
 
+## Step 5 — QSCI diagonalization
+
+`5_qsci_solver/` diagonalizes the qDRIFT bitstrings. It pools the raw counts from
+one or more qDRIFT runs, groups them by Krylov step and solves once per step
+rather than per instance, producing an energy trajectory in `results_plain.csv`
+and, with occupancy-biased expansion, `results_expansion.csv`.
+
+```bash
+bash 5_qsci_solver/setup_qsci_solver.sh
+bash 5_qsci_solver/submit_all.sh
+```
+
+To pool repeat QPU runs, point at the extra directories (each needs the same
+`<GEOM>/raw_counts/` layout):
+
+```bash
+EXTRA_QDRIFT_DIRS="/path/to/qdrift_run_2 /path/to/qdrift_run_3" \
+  bash 5_qsci_solver/setup_qsci_solver.sh
+```
+
+The solver runs on a GPU; override `GPU_PARTITION`, `GPU_GRES`, `GPU_CPUS`,
+`GPU_MEM` and `SLURM_EXCLUDE` for your site.
+
 ## Dependencies
 
 | Step | Needs |
@@ -125,6 +148,7 @@ counts. See the top-level `DATA.md`.
 | 2 embedding | `pyscf`, `h5py`, and **`nbed` with the `qsci` subpackage** (`nbed.qsci.wf_embedding`, `nbed.qsci.ham_builder`) |
 | 3 qDRIFT input | `numpy`; the number-preserving path additionally needs `ferrmion` and `symmer` |
 | 4 qDRIFT | `cudaq` and access to a QPU |
+| 5 QSCI solver | `numpy`, `scipy`, `numba`, `pandas`, and `cupy` with a CUDA GPU |
 
 The `qsci` subpackage is **not** in the public `nbed` release on PyPI. It lives on
 the `n-qsci` branch:
