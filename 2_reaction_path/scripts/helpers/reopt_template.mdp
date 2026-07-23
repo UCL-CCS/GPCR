@@ -1,0 +1,83 @@
+; _04_reopt_template.mdp
+; GROMACS-CP2K QM/MM unconstrained geometry optimization
+; HIGH ACCURACY - TZVP basis, tight convergence, no restraints
+;
+; Purpose: Re-optimize minima (R, T1) from PES scan at higher level
+;
+; Paper reference (Seufert et al.):
+;   "geometry optimization with the B3-LYP functional and the Weigend and 
+;    Ahlrichs def2-SVP basis set followed by geometry optimization with 
+;    def2-TZVP basis set"
+
+; ============================================================================
+; Run control - TIGHT convergence
+; ============================================================================
+integrator              = steep
+nsteps                  = 5000
+emtol                   = 10.0          ; kJ/mol/nm - TIGHT (was 1000 in PES)
+emstep                  = 0.001
+
+; ============================================================================
+; Output control
+; ============================================================================
+nstxout                 = 0
+nstvout                 = 0
+nstfout                 = 0
+nstxout-compressed      = 100
+nstlog                  = 10
+nstenergy               = 10
+
+; ============================================================================
+; Neighbor searching
+; ============================================================================
+cutoff-scheme           = Verlet
+nstlist                 = 40
+pbc                     = xyz
+verlet-buffer-tolerance = 0.005
+
+; ============================================================================
+; Electrostatics
+; ============================================================================
+coulombtype             = PME
+rcoulomb                = 1.2
+fourierspacing          = 0.12
+pme-order               = 4
+
+; ============================================================================
+; VdW
+; ============================================================================
+vdwtype                 = Cut-off
+vdw-modifier            = Force-switch
+rvdw                    = 1.2
+rvdw-switch             = 1.0
+
+; ============================================================================
+; Temperature/Pressure (off for minimization)
+; ============================================================================
+tcoupl                  = no
+pcoupl                  = no
+
+; ============================================================================
+; Constraints
+; ============================================================================
+constraints             = none
+
+; ============================================================================
+; FROZEN ATOMS - atoms beyond cutoff from QM region
+; ============================================================================
+freezegrps              = frozen_outer
+freezedim               = Y Y Y
+
+; ============================================================================
+; NO PULL CODE - free unconstrained optimization!
+; ============================================================================
+pull                    = no
+
+; ============================================================================
+; CP2K QM/MM
+; ============================================================================
+qmmm-cp2k-active        = true
+qmmm-cp2k-qmgroup       = QMatoms
+qmmm-cp2k-qmmethod      = INPUT
+qmmm-cp2k-qmcharge      = 0
+qmmm-cp2k-qmmultiplicity = 1
