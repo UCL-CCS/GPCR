@@ -1,0 +1,2 @@
+*.chk filter=lfs diff=lfs merge=lfs -text
+*.molden filter=lfs diff=lfs merge=lfs -text

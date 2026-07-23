@@ -1,23 +1,46 @@
 [project]
-name = "gpcr"
+name = "qscilib"
 version = "0.1.0"
-description = ""
+description = "Frontier-guided quantum-selected configuration interaction (QSCI)."
 authors = [
-    {name = "Your Name",email = "you@example.com"}
+    {name = "Tim Weaving", email = "tim.weaving@qmatter.xyz"}
 ]
 readme = "README.md"
 requires-python = ">=3.12, <3.14"
 dependencies = [
-    "ferrmion (>=0.11.0,<0.12.0)",
+    "numpy",
+    "scipy",
     "symmer (>=0.0.10,<0.0.11)",
     "pyscf (>=2.13.1,<3.0.0)",
     "nbed @ git+https://github.com/UCL-CCS/nbed.git@d4948aa7a5ff421292160abb862f8de9592bc635"
+    "openfermion (>=1.6,<2.0)",
+    "pyscf (>=2.13.1,<3.0.0)"
 ]
 
+# ---------------------------------------------------------------------------
+# Optional dependencies
+# ---------------------------------------------------------------------------
+# `dice`: the Dice (SHCI) selected-CI backend (qscilib.dice_backend). Dice itself
+#   is an EXTERNAL, GPLv3 program that is NOT on PyPI -- build the `Dice` binary
+#   separately with `scripts/install_dice.sh` (see README). This extra only pulls
+#   the Python packages the backend uses to prepare integrals (FCIDUMP).
+# `notebook`: dependencies for the example usage notebooks.
+#
+# `sampling`: the quantum circuit sampling in qscilib.circuit needs CUDA-Q
+#   (`cudaq`), an external/GPU dependency (installs GPU/CUDA runtime components).
+[project.optional-dependencies]
+dice = ["pyscf (>=2.13.1,<3.0.0)"]
+sampling = ["cudaq (>=0.15,<0.16)"]
+notebook = ["jupyterlab", "matplotlib"]
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[tool.poetry]
+packages = [
+    { include = "qscilib", from = "src" },
+]
 
 [tool.poetry.group.dev.dependencies]
 pre-commit = "^4.6.0"
