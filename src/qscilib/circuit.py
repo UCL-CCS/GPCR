@@ -27,6 +27,7 @@ from typing import Callable, Optional, Sequence
 
 import numpy as np
 from numpy.typing import NDArray
+import ferrmion as fr
 
 __all__ = [
     "pauli_strings",
@@ -409,6 +410,7 @@ def sample_configurations(
     allocation: Sequence[int],
     pvec: NDArray[np.floating],
     t: float,
+    encoding: fr.MajoranaEncoding,
     *,
     n_samples: int,
     shots: int,
@@ -456,7 +458,8 @@ def sample_configurations(
             sample = cudaq.sample(gen(), shots_count=shots)
             measurements, _ = zip(*sample.items())
             bits = np.array([[int(b) for b in m] for m in measurements], dtype=bool)
-            configs.append(filter_fn(bits) if filter_fn is not None else bits)
+            fock_state = encoding.decode(bits)
+            configs.append(filter_fn(fock_state) if filter_fn is not None else fock_state)
 
     configs = np.vstack(configs)
     keep, _ = unique_boolean_rows(configs)
