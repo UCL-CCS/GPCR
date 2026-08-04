@@ -34,6 +34,7 @@ from typing import Optional, Sequence
 
 import numpy as np
 from numpy.typing import NDArray
+import ferrmion as fr
 
 from qscilib.circuit import row_keys, unique_boolean_rows
 from qscilib.solver import SCISolver, Wavefunction
@@ -122,6 +123,7 @@ class DiceSolver(SCISolver):
         fcidump: str,
         norb: int,
         nelec: tuple[int, int],
+        encoding: fr.MajoranaEncoding,
         *,
         dice_exe: Optional[str] = None,
         mpi_prefix: Optional[str] = None,
@@ -183,6 +185,25 @@ class DiceSolver(SCISolver):
         energy.
         """
         from pyscf import ao2mo, tools
+        n = 2 * norb
+        h2_chem = ao2mo.restore(1, eri, norb)                        # OpenFermion physicist ordering
+        h1s = np.zeros((n, n))
+        h2s = np.zeros((n, n, n, n))
+        for p in range(norb):
+            for q in range(norb):
+                h1s[2 * p, 2 * q] = h1s[2 * p + 1, 2 * q + 1] = h1[p, q]
+                for r in range(norb):
+                    for s in range(norb):
+                        v = h2_chem[p, q, r, s]
+                        h2s[2 * p, 2 * q, 2 * r, 2 * s] = v            # αα
+                        h2s[2 * p + 1, 2 * q + 1, 2 * r + 1, 2 * s + 1] = v  # ββ
+                        h2s[2 * p, 2 * q + 1, 2 * r + 1, 2 * s] = v    # αβ
+                        h2s[2 * p + 1, 2 * q, 2 * r, 2 * s + 1] = v    # βα
+
+
+        fham = fr.molecular_hamiltonian(h1s, 0.5*h2s, ecore, physicist_notation=False)
+        encoding = fr.JordanWigner(n)
+        encoding.encode(fham)
 
         workdir = os.path.abspath(workdir or tempfile.mkdtemp(prefix="qscilib_dice_"))
         os.makedirs(workdir, exist_ok=True)
@@ -193,7 +214,7 @@ class DiceSolver(SCISolver):
             fcidump, np.asarray(h1), h2, int(norb),
             (int(nelec[0]), int(nelec[1])), nuc=float(ecore), ms=ms, orbsym=orbsym,
         )
-        return cls(fcidump, norb, nelec, workdir=workdir, **kwargs)
+        return cls(fcidump, norb, nelec, workdir=workdir, encoding=encoding, **kwargs)
 
     @classmethod
     def from_pyscf(cls, mf, ncas: int, nelecas, **kwargs) -> "DiceSolver":
@@ -212,6 +233,7 @@ class DiceSolver(SCISolver):
             nb = int(nelecas) - na
         else:
             na, nb = int(nelecas[0]), int(nelecas[1])
+
         return cls.from_integrals(h1, eri, ncas, (na, nb), ecore, **kwargs)
 
     # ------------------------------------------------------------------ #

@@ -25,6 +25,8 @@ from typing import Callable, Optional
 
 import numpy as np
 from numpy.typing import NDArray
+import ferrmion as fr
+from symmer import PauliwordOp
 
 from qscilib.circuit import (
     FrontierFlux,
@@ -32,7 +34,7 @@ from qscilib.circuit import (
     frontier_bias_pvec,
     pauli_arrays,
     qdrift_n_samples,
-    sample_configurations,
+    sample_circuit,
 )
 
 __all__ = [
@@ -264,7 +266,8 @@ def make_progress_printer(reference_energy: Optional[float] = None) -> Callable[
 
 def guided_qsci(
     solver: SCISolver,
-    hamiltonian,
+    hamiltonian: PauliwordOp | dict[str, float],
+    encoding: fr.MajoranaEncoding,
     *,
     config: Optional[GuidedQSCIConfig] = None,
     n_iterations: int = 20,
@@ -295,6 +298,9 @@ def guided_qsci(
         same spin-orbital ordering as ``solver``'s determinants). Identity terms
         are dropped and, when ``normalise`` is set, the coefficients are L1
         normalised (system-size-independent time schedule).
+    encding:
+        The encoding used to prepare the `hamiltonian` input. Needed for HF State,
+        spin masking and decoding z-basis measurements.
     config:
         Calibration; defaults to the benchmarked optimum (:class:`GuidedQSCIConfig`).
     n_iterations:
@@ -325,6 +331,9 @@ def guided_qsci(
     GuidedQSCIResult
         Convergence trajectory and final subspace/energy.
     """
+    if not isinstance(hamiltonian, PauliwordOp):
+        hamiltonian = PauliwordOp.from_dictionary(hamiltonian)
+
     cfg = config or GuidedQSCIConfig()
     if cfg.seed is not None:
         np.random.seed(cfg.seed)
@@ -348,7 +357,12 @@ def guided_qsci(
     # --- initial single-determinant reference subspace ---
     if initial_ref is None:
         initial_ref = solver.hartree_fock_configuration()
+
+    # Transforms from spin-orbital occupations to qubit occupations
+    initial_ref = encoding.hartree_fock_state(initial_ref)
+
     initial_ref = np.atleast_2d(np.asarray(initial_ref, dtype=bool))
+
     solver.reset(initial_ref)
     wf = solver.wavefunction()
 
@@ -375,7 +389,9 @@ def guided_qsci(
         alloc = allocate_instances(cfg.n_qdrift_instances, ref_wts)
 
         n_before = solver.n_configs
-        configs = sample_configurations(
+
+        # Returns z-basis bitstrings (boolean occupations) of the sampled determinants
+        measurements = sample_circuit(
             paulistrings,
             coeffs,
             num_qubits,
@@ -385,8 +401,13 @@ def guided_qsci(
             t=float(t),
             n_samples=n_samples,
             shots=cfg.shots,
-            filter_fn=solver.filter_configurations,
         )
+
+        # Decodes to fock state configurations
+        configs = encoding.decode(measurements)
+
+        # Filter out any configurations that are outside the physical sector (e.g. wrong particle number / spin)
+        configs = solver.filter_configurations(configs)
 
         solver.expand(configs)
         solver.truncate(truncation_threshold)

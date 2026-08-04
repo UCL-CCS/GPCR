@@ -401,8 +401,7 @@ def get_qdrift_kernel_instance_generator(
 
     return _make_kernel
 
-
-def sample_configurations(
+def sample_circuit(
     paulistrings: Sequence[str],
     coefficients: NDArray[np.floating],
     num_qubits: int,
@@ -410,11 +409,9 @@ def sample_configurations(
     allocation: Sequence[int],
     pvec: NDArray[np.floating],
     t: float,
-    encoding: fr.MajoranaEncoding,
     *,
     n_samples: int,
     shots: int,
-    filter_fn: Optional[Callable[[NDArray[np.bool_]], NDArray[np.bool_]]] = None,
 ) -> NDArray[np.bool_]:
     """Compile, execute and pool guided circuits for one QSCI iteration.
 
@@ -427,17 +424,10 @@ def sample_configurations(
     ``paulistrings``/``coefficients``/``num_qubits`` describe the Hamiltonian
     (e.g. from :func:`pauli_arrays`).
 
-    Parameters
-    ----------
-    filter_fn:
-        Optional map applied to raw measured bitstrings (e.g. project onto the
-        correct particle-number / spin sector). Supplied by the solver backend;
-        defaults to identity.
-
     Returns
     -------
-    configs:
-        ``(K, Q)`` unique boolean determinants discovered this iteration.
+    measurements:
+        Unique Z-basis measurements.
     """
     import cudaq
 
@@ -458,8 +448,7 @@ def sample_configurations(
             sample = cudaq.sample(gen(), shots_count=shots)
             measurements, _ = zip(*sample.items())
             bits = np.array([[int(b) for b in m] for m in measurements], dtype=bool)
-            fock_state = encoding.decode(bits)
-            configs.append(filter_fn(fock_state) if filter_fn is not None else fock_state)
+            configs.append(bits)
 
     configs = np.vstack(configs)
     keep, _ = unique_boolean_rows(configs)
