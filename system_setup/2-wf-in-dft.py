@@ -6,12 +6,6 @@ import warnings
 import h5py
 import numpy
 
-import sys
-sys.path.insert(0, "/home/lex/Documents/code/codebases/gpu4pyscf")
-
-import sys
-sys.path.insert(0, "/home/lex/Documents/code/codebases/gpu4pyscf")
-
 import nbed.backend
 nbed.backend.set_backend(use_gpu=True)
 import cupy as np
