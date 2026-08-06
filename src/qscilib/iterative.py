@@ -1,10 +1,12 @@
-
+import ferrmion as fr
 import numpy as np
 from pathlib import Path
 from datetime import datetime
 from pyscf import ao2mo
 from openfermion import InteractionOperator
-from openfermion.transforms.opconversions.jordan_wigner import _jordan_wigner_interaction_op
+from openfermion.transforms.opconversions.jordan_wigner import (
+    _jordan_wigner_interaction_op,
+)
 from symmer.operators import PauliwordOp
 from qscilib.solver import SCISolver
 from qscilib.dice_backend import DiceSolver
@@ -23,78 +25,81 @@ from qscilib.expansion import propose_configurations, recover_particle_number
 class IterativeQSCI:
     """
     Iterative solver for QSCI.
-    
+
     NOTE: it is assumed the solver operates in the canonical spin representation,
     namely alternating alpha/beta (up/down) spin orbitals. Whereas, the circuits
     might leverage an alternative encoding to achieve better performance in terms
     of evolution error against circuit depth. As such, care must be taken to ensure
-    configurations are correctly decoded into the canonical spin representation 
+    configurations are correctly decoded into the canonical spin representation
     before input into the configuration interaction solver. This is governed by the
     `fermionic_decoder` callable, which defaults to the identity function, in the
     standard case that the circuits respect the same spin ordering as the solver.
-    
+
     """
-    n_refs: int = 4 # Number of reference determinants for sampling init at each step
-    n_circuit_instances: int = 15 # Circuit instance budget for allocate at each step
-    max_hamming: int = 2 # Maximum Hamming distance for recovery
-    # in pvec for SparSto biasing: $p_l \propto |c_l|(g_l+\epsilon_g)^\alpha$ 
+
+    n_refs: int = 4  # Number of reference determinants for sampling init at each step
+    n_circuit_instances: int = 15  # Circuit instance budget for allocate at each step
+    max_hamming: int = 2  # Maximum Hamming distance for recovery
+    # in pvec for SparSto biasing: $p_l \propto |c_l|(g_l+\epsilon_g)^\alpha$
     # where g_l is the flux function g_l = || (I - \Pi_S) P_l\, |\psi> ||
     # and \Pi_S is the projector onto the support of the wavefunction
-    alpha: float = 1.5 # Front biasing parameter
-    g_eps: float = 0.01 # Front biasing epsilon
-    eps_screen: float = 1e-3 # Screening threshold for population expansion
-    eps_evolution: float = 0.1 # Time step for circuit sampling
-    trunc_thresh: float = 1e-6 # Truncation threshold for wavefunction
-    alloc_power: float = 0.5 # Allocation power for circuit instances
-    shots: int = 2048 # Number of shots for circuit sampling
-    pop_mode: str = "product" # Population expansion mode
-    pop_bias: float = 1.0 # Population bias for qubit population dynamics
-    
-    def __init__(self, 
-            h1_mo: np.ndarray[float], 
-            eri_mo: np.ndarray[float], 
-            norb: int, 
-            nelec: tuple[int, int], 
-            ecore: float, 
-            solver_class: SCISolver = DiceSolver,
-            verbose: bool = True,
-            temp_dir: str = "temp",
-            ) -> None:
-        """
-        """
+    alpha: float = 1.5  # Front biasing parameter
+    g_eps: float = 0.01  # Front biasing epsilon
+    eps_screen: float = 1e-3  # Screening threshold for population expansion
+    eps_evolution: float = 0.1  # Time step for circuit sampling
+    trunc_thresh: float = 1e-6  # Truncation threshold for wavefunction
+    alloc_power: float = 0.5  # Allocation power for circuit instances
+    shots: int = 2048  # Number of shots for circuit sampling
+    pop_mode: str = "product"  # Population expansion mode
+    pop_bias: float = 1.0  # Population bias for qubit population dynamics
+
+    def __init__(
+        self,
+        h1_mo: np.ndarray[float],
+        eri_mo: np.ndarray[float],
+        norb: int,
+        nelec: tuple[int, int],
+        ecore: float,
+        solver_class: SCISolver = DiceSolver,
+        verbose: bool = True,
+        temp_dir: str = "temp",
+    ) -> None:
+        """ """
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         self.temp_dir = Path(temp_dir) / f"qscilib_{timestamp}"
         self.temp_dir.mkdir(parents=True, exist_ok=True)
         self._qsci_trace = None
         self._itcount = 0
-        
+
         self.h1_mo = h1_mo
         self.eri_mo = eri_mo
         self.norb = norb
         self.nelec = nelec
         self.ecore = ecore
         self.verbose = verbose
-        
+
         # initialize the solver
         self.solver = solver_class.from_integrals(h1_mo, eri_mo, norb, nelec, ecore)
         self.amps = None
         self.states = None
-            
-        # TODO: replace naive molecular_pauli_hamiltonian with different Fermionic encoding scheme.
-        H_pauli = molecular_pauli_hamiltonian(h1_mo, eri_mo, ecore, norb)
-        
-        # TODO: Also need to define a decoding function for nontrivial encodings - placeholder below.
-        self.fermionic_decoder = lambda x: x
-        
+
+        (H_pauli, encoding) = molecular_pauli_hamiltonian(h1_mo, eri_mo, ecore, norb)
+
+        self.fermionic_decoder = (
+            encoding.decode
+        )  # callable to decode circuit measurements into canonical spin representation
+
         # only need the Pauli strings and coefficients for circuit construction:
         self.paulistrings, self.coeffs, self.x_block, self.num_qubits = pauli_arrays(
             H_pauli, drop_identity=True, normalise=True
         )
-        if self.verbose: print(f"> {self.num_qubits = }, {len(self.paulistrings) = }")
-        
+        if self.verbose:
+            print(f"> {self.num_qubits = }, {len(self.paulistrings) = }")
+
         # build flux function for term biasing based on downstream wf coefficients
         self.flux = FrontierFlux(self.x_block, self.num_qubits)
-        if self.verbose: print(f"> Unique X-patterns = {self.flux.n_unique_patterns}")
+        if self.verbose:
+            print(f"> Unique X-patterns = {self.flux.n_unique_patterns}")
 
     def update_wf_info(self) -> None:
         """
@@ -103,40 +108,43 @@ class IterativeQSCI:
         wf = self.solver.wavefunction()
         self.amps = np.abs(np.asarray(wf.coeff_vec))
         self.states = np.asarray(wf.state_matrix, dtype=bool)
-        
+
     def reset(self, config: np.ndarray[bool]) -> None:
         """
         Reset the solver to given configuration(s). E.g. HF initialization.
         """
         self._itcount = 0
         self.solver.reset(config)
-        if self.verbose: print(f"> Energy after reset = {self.solver.energy:.8f} Ha\n")
+        if self.verbose:
+            print(f"> Energy after reset = {self.solver.energy:.8f} Ha\n")
         self.update_wf_info()
-        
+
     def get_biasing_vector(self) -> np.ndarray[float]:
         """
         Build biasing vector for term selection based on wavefunction coefficients.
-        
+
         Frontier-biased inclusion probabilities (alpha=0 is plain qDRIFT).
         """
         if self.amps is None or self.states is None:
             raise ValueError("Wavefunction information not yet updated.")
         g = self.flux(self.states, self.amps)
-        pvec = frontier_bias_pvec(
-            self.coeffs, g, alpha=self.alpha, g_eps=self.g_eps
-        )
+        pvec = frontier_bias_pvec(self.coeffs, g, alpha=self.alpha, g_eps=self.g_eps)
         return pvec
-    
-    def get_sampling_allocation(self, t: float) -> tuple[int, np.ndarray[int], np.ndarray[bool]]:
+
+    def get_sampling_allocation(
+        self, t: float
+    ) -> tuple[int, np.ndarray[int], np.ndarray[bool]]:
         """
         Allocate instances based on wavefunction coefficients.
         """
         n_samples = qdrift_n_samples(self.coeffs, t, self.eps_evolution)
-        top = np.argsort(self.amps)[::-1][:self.n_refs]
-        alloc = allocate_instances(self.n_circuit_instances, self.amps[top] ** self.alloc_power)
+        top = np.argsort(self.amps)[::-1][: self.n_refs]
+        alloc = allocate_instances(
+            self.n_circuit_instances, self.amps[top] ** self.alloc_power
+        )
         refs = self.states[top]
         return n_samples, alloc, refs
-    
+
     def construct_and_submit_circuits(self, t: float) -> None:
         """
         Construct and submit circuits.
@@ -156,23 +164,33 @@ class IterativeQSCI:
         """
         pvec = self.get_biasing_vector()
         n_samples, alloc, refs = self.get_sampling_allocation(t)
-        if self.verbose: 
-            print(f"> At {t=:.2f} with target error {self.eps_evolution=}, need to sample "
-                  f"{n_samples} terms per circuit instance.")
+        if self.verbose:
+            print(
+                f"> At {t=:.2f} with target error {self.eps_evolution=}, need to sample "
+                f"{n_samples} terms per circuit instance."
+            )
             print(
                 f"> For the {len(refs)} chosen reference determinants, allocating the "
                 f"{self.n_circuit_instances} total circuit instances as "
                 f"{' - '.join(map(str, alloc.tolist()))}."
             )
-        refs  = refs[alloc > 0]
+        refs = refs[alloc > 0]
         alloc = alloc[alloc > 0]
         measurements_pooled, population_avg_per_ref = get_measurements(
-            self.paulistrings, self.coeffs, self.num_qubits,
-            reference_dets=refs, allocation=alloc, pvec=pvec, t=t,
-            n_samples=n_samples, shots=self.shots,
+            self.paulistrings,
+            self.coeffs,
+            self.num_qubits,
+            reference_dets=refs,
+            allocation=alloc,
+            pvec=pvec,
+            t=t,
+            n_samples=n_samples,
+            shots=self.shots,
         )
         if len(measurements_pooled) != len(population_avg_per_ref):
-            raise ValueError("measurements_pooled and population_avg_per_ref must have the same length")
+            raise ValueError(
+                "measurements_pooled and population_avg_per_ref must have the same length"
+            )
         # Save all scalar and shared parameters once
         save_dict = dict(
             t=t,
@@ -191,11 +209,13 @@ class IterativeQSCI:
             pvec=pvec,
         )
         # Add each measurement and population result under its own key for each ref
-        for idx, (meas, pop) in enumerate(zip(measurements_pooled, population_avg_per_ref)):
+        for idx, (meas, pop) in enumerate(
+            zip(measurements_pooled, population_avg_per_ref)
+        ):
             save_dict[f"measurements_{idx}"] = meas
             save_dict[f"populations_{idx}"] = pop
         np.savez(self.temp_dir / f"measurement_data_{self._itcount}.npz", **save_dict)
-        
+
     def extract_new_configurations(self) -> np.ndarray[bool]:
         """
         Extract new configurations from measurements, including .
@@ -204,94 +224,123 @@ class IterativeQSCI:
 
         new_configs = []
 
-        for idx in range(meas_data['n_refs']):
+        for idx in range(meas_data["n_refs"]):
             measurements = meas_data[f"measurements_{idx}"]
             populations = meas_data[f"populations_{idx}"]
             # Fermionic decoding. For populations need to ensure spin ordering is also canonical.
             measurements_decoded = self.fermionic_decoder(measurements)
             populations_decoded = self.fermionic_decoder(populations)
-            # identify any measurements that are already valid configs:    
+            # identify any measurements that are already valid configs:
             # in_sector = itsolver.solver.filter_configurations(measurements_decoded)
-            # NOTE: no need to filter as the recovery scheme should already capture those configs 
-            #       (i.e. those with Hamming distance = 0). We perform here just to check how many 
+            # NOTE: no need to filter as the recovery scheme should already capture those configs
+            #       (i.e. those with Hamming distance = 0). We perform here just to check how many
             #       additional configs were recovered beyond those already in the sector.
             # recover any near-miss bitstrings using the populations to rebias:
             recovered = recover_particle_number(
-                measurements_decoded, self.nelec, populations_decoded, max_hamming=self.max_hamming, greedy=True,
+                measurements_decoded,
+                self.nelec,
+                populations_decoded,
+                max_hamming=self.max_hamming,
+                greedy=True,
             )
             new_configs.append(recovered)
             # Population-biased expansion
             confs_to_expand = self.states[self.amps > self.eps_screen]
-            orbital_bias = qubit_population_bias(populations_decoded, bias=self.pop_bias)
+            orbital_bias = qubit_population_bias(
+                populations_decoded, bias=self.pop_bias
+            )
             proposals = propose_configurations(
-                self.h1_mo, self.eri_mo, self.norb, self.nelec, orbital_bias, confs_to_expand,
-                epsilon1=self.eps_screen, mode=self.pop_mode, maxiter=1,
+                self.h1_mo,
+                self.eri_mo,
+                self.norb,
+                self.nelec,
+                orbital_bias,
+                confs_to_expand,
+                epsilon1=self.eps_screen,
+                mode=self.pop_mode,
+                maxiter=1,
             )
             new_configs.append(proposals)
-        
+
         # stack and remove duplicates
         new_configs = np.vstack(new_configs)
         new_configs = np.unique(new_configs, axis=0)
         return new_configs
-    
+
     def solve_expanded_subspace(self, new_configs: np.ndarray[bool]) -> None:
         """
         Solve the configuration interaction problem for a given subspace.
         """
         # Add the new configurations to the wavefunction.
-        if self.verbose: print(f"> Adding {new_configs.shape[0]} new configurations to the wavefunction.")
+        if self.verbose:
+            print(
+                f"> Adding {new_configs.shape[0]} new configurations to the wavefunction."
+            )
         self.solver.expand(new_configs)
-        if self.verbose: print(f"\t> {self.solver.energy = :.8f} (total configurations = {self.solver.n_configs})")
+        if self.verbose:
+            print(
+                f"\t> {self.solver.energy = :.8f} (total configurations = {self.solver.n_configs})"
+            )
         # Truncate the wavefunction based on the truncation threshold.
-        if self.verbose: print(f"> Truncating wavefunction with threshold {self.trunc_thresh = :.2e}.")
+        if self.verbose:
+            print(
+                f"> Truncating wavefunction with threshold {self.trunc_thresh = :.2e}."
+            )
         self.solver.truncate(self.trunc_thresh)
-        if self.verbose: print(f"\t> {self.solver.energy = :.8f} (total configurations = {self.solver.n_configs})\n")
+        if self.verbose:
+            print(
+                f"\t> {self.solver.energy = :.8f} (total configurations = {self.solver.n_configs})\n"
+            )
         # Update the wavefunction information.
         self.update_wf_info()
         self._itcount += 1
-        
-    def run(self, 
-            ref_init: np.ndarray[bool], 
-            maxiter: int = 5, 
-            t_max: float = 1.0, 
-            conv_tol: float = 1e-5
-        ) -> None:
+
+    def run(
+        self,
+        ref_init: np.ndarray[bool],
+        maxiter: int = 5,
+        t_max: float = 1.0,
+        conv_tol: float = 1e-5,
+    ) -> None:
         """
         Run the iterative solver.
         """
         self.reset(ref_init)
         self._qsci_trace = [(self.solver.energy, self.solver.n_configs)]
-        
+
         t = 1 / maxiter
         e_prev = 0.0
-        
-        converged = lambda : abs(e_prev - self.solver.energy) < conv_tol or not self._itcount < maxiter
+
+        converged = lambda: (
+            abs(e_prev - self.solver.energy) < conv_tol or not self._itcount < maxiter
+        )
 
         while not converged():
-            
             e_prev = self.solver.energy
 
-            print(f"******* Iteration {self._itcount+1}/{maxiter} ({t = :.2f}) *******\n")
-            
+            print(
+                f"******* Iteration {self._itcount + 1}/{maxiter} ({t = :.2f}) *******\n"
+            )
+
             # TODO: hardware submission separate from saving:
             # itsolver.construct_and_submit_circuits(t=1.3)
 
             # Save the measurements and qubit populations from stochastic time evolution,
             # averaging over the circuit instances allocated to each reference determinant.
-            # NOTE: Term sampling is biased by the flux function, which corresponds with the 
-            #       effective wavefunction "mass" carried out of the current variational 
+            # NOTE: Term sampling is biased by the flux function, which corresponds with the
+            #       effective wavefunction "mass" carried out of the current variational
             #       space by each Hamiltonian Pauli term.
             self.save_measurements_and_qubit_populations(t=t)
-            
+
             # Extract new configurations from measurements. this includes a Hamming-based
             # recovery of near-miss bitstrings, and a qubit population biased expansion.
             new_configs = self.extract_new_configurations()
-            
+
             # Add the new configurations to the solver and run the configuration interaction
             # routine. This also truncates the wavefunction based on the truncation threshold.
             # Running this method additionally upticks the internal counter `_itcount`.
             self.solve_expanded_subspace(new_configs)
-            
+
             self._qsci_trace.append((self.solver.energy, self.solver.n_configs))
 
             # next time step
@@ -300,8 +349,9 @@ class IterativeQSCI:
 
 # Utils below:
 
+
 def molecular_pauli_hamiltonian(h1, eri, ecore, norb):
-    '''symmer PauliwordOp from MO integrals (interleaved spin-orbitals).'''
+    """symmer PauliwordOp from MO integrals (interleaved spin-orbitals)."""
     eri_full = ao2mo.restore(1, np.asarray(eri), norb)
     n = 2 * norb
     h2_phys = eri_full.transpose(0, 2, 3, 1)
@@ -317,23 +367,36 @@ def molecular_pauli_hamiltonian(h1, eri, ecore, norb):
                     h2s[2 * p + 1, 2 * q + 1, 2 * r + 1, 2 * s + 1] = v
                     h2s[2 * p, 2 * q + 1, 2 * r + 1, 2 * s] = v
                     h2s[2 * p + 1, 2 * q, 2 * r, 2 * s + 1] = v
-    io = InteractionOperator(float(ecore), h1s, 0.5 * h2s)
-    qop = _jordan_wigner_interaction_op(io, n_qubits=n)
-    return PauliwordOp.from_openfermion(qop, n_qubits=n)
+
+    fham = fr.molecular_hamiltonian(h1s, 0.5 * h2s, ecore)
+    encoding = fr.JordanWigner(n)
+    qham = encoding.encode(fham)
+
+    return PauliwordOp.from_dictionary(qham.to_dict()), encoding
+
 
 def qubit_population_bias(p, noise=1e-4, bias=1.0):
-    '''Biasing weight in [0, 1]; bias>0 promotes fractionally occupied orbitals.'''
+    """Biasing weight in [0, 1]; bias>0 promotes fractionally occupied orbitals."""
     flatten = len(np.asarray(p).shape) == 1
     p = np.asarray(p, dtype=float).reshape(-1, np.asarray(p).shape[-1])
     f = p * (1 - p) + noise
     f = (f / np.max(f, axis=1)[:, None]) ** bias
     return f.flatten() if flatten else f
 
+
 def get_measurements(
-    paulistrings, coefficients, num_qubits,
-    reference_dets, allocation, pvec, t, *, n_samples, shots,
+    paulistrings,
+    coefficients,
+    num_qubits,
+    reference_dets,
+    allocation,
+    pvec,
+    t,
+    *,
+    n_samples,
+    shots,
 ):
-    '''Pool frontier-biased qDRIFT circuits; return (unique bits, per-instance pops).'''
+    """Pool frontier-biased qDRIFT circuits; return (unique bits, per-instance pops)."""
     import cudaq
 
     meas_per_ref, pops_avg_per_ref = [], []
@@ -358,13 +421,12 @@ def get_measurements(
             freqs = np.asarray(frequencies, dtype=float)
             meas_gather.append(bits)
             pops_gather.append(np.sum(bits * (freqs[:, None] / shots), axis=0))
-        
+
         # identify unique measurements
         meas = np.vstack(meas_gather)
         keep, _ = unique_boolean_rows(meas)
-        
+
         meas_per_ref.append(meas[keep])
         pops_avg_per_ref.append(np.vstack(pops_gather).mean(axis=0))
 
     return meas_per_ref, pops_avg_per_ref
-            
