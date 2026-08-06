@@ -56,6 +56,11 @@ frontier-scoring machinery is pure NumPy.
 - `recover_particle_number` — Hamming-bounded particle-sector recovery guided by
   measured qubit populations.
 
+### `iterative.py` — combined frontier + population-biased loop
+Minimal driver extracted from `notebooks/5-frontier-pop-expansion-vs-hci.ipynb`.
+Each iteration: frontier-biased SparSto → sector recovery → population-biased
+Dice expansion → expand/truncate CI.
+
 ## Usage sketch
 
 ```python
