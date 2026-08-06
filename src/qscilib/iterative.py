@@ -170,6 +170,8 @@ class IterativeQSCI:
             self.paulistrings, self.coeffs, self.num_qubits,
             reference_dets=refs, allocation=alloc, pvec=pvec, t=t,
             n_samples=n_samples, shots=self.shots,
+            use_async=None,  # auto: async on IQM/remote, sync on GPU
+            verbose=self.verbose,
         )
         if len(measurements_pooled) != len(population_avg_per_ref):
             raise ValueError("measurements_pooled and population_avg_per_ref must have the same length")
@@ -329,14 +331,44 @@ def qubit_population_bias(p, noise=1e-4, bias=1.0):
     f = (f / np.max(f, axis=1)[:, None]) ** bias
     return f.flatten() if flatten else f
 
+def _cudaq_use_async_dispatch(use_async: bool | None = None) -> bool:
+    """Prefer async sampling on remote QPUs (e.g. IQM); sync on local GPU/CPU.
+
+    Auto-detects from the active ``cudaq`` target when ``use_async`` is ``None``.
+    After ``cudaq.set_target("iqm", url=...)`` this returns True; after
+    ``cudaq.set_target("nvidia")`` it returns False.
+    """
+    if use_async is not None:
+        return bool(use_async)
+    import cudaq
+
+    target = cudaq.get_target()
+    return target.name == "iqm" or bool(target.is_remote())
+
+
 def get_measurements(
     paulistrings, coefficients, num_qubits,
     reference_dets, allocation, pvec, t, *, n_samples, shots,
+    use_async: bool | None = None,
+    verbose: bool = False,
 ):
-    '''Pool frontier-biased qDRIFT circuits; return (unique bits, per-instance pops).'''
+    '''Pool frontier-biased qDRIFT circuits; return (unique bits, per-instance pops).
+
+    When the active CUDA-Q target is IQM (or any remote QPU), all circuit
+    instances are submitted with ``cudaq.sample_async`` before blocking on
+    results. Local GPU/CPU targets keep synchronous ``cudaq.sample``.
+    Pass ``use_async`` to override auto-detection.
+    '''
     import cudaq
 
-    meas_per_ref, pops_avg_per_ref = [], []
+    async_dispatch = _cudaq_use_async_dispatch(use_async)
+    if verbose:
+        target = cudaq.get_target()
+        mode = "async (sample_async)" if async_dispatch else "sync (sample)"
+        print(f"> CUDA-Q sampling via {mode} on target '{target.name}'")
+
+    # Build every kernel first so remote backends can queue the full batch.
+    per_ref_kernels = []
     for ref_det, n_inst in zip(reference_dets, allocation):
         if int(n_inst) == 0:
             continue
@@ -349,22 +381,34 @@ def get_measurements(
             t=float(t),
             n_samples=n_samples,
         )
+        per_ref_kernels.append([gen() for _ in range(int(n_inst))])
+
+    if async_dispatch:
+        futures_per_ref = [
+            [cudaq.sample_async(k, shots_count=shots) for k in kernels]
+            for kernels in per_ref_kernels
+        ]
+        samples_per_ref = [[fut.get() for fut in futures] for futures in futures_per_ref]
+    else:
+        samples_per_ref = [
+            [cudaq.sample(k, shots_count=shots) for k in kernels]
+            for kernels in per_ref_kernels
+        ]
+
+    meas_per_ref, pops_avg_per_ref = [], []
+    for samples in samples_per_ref:
         meas_gather = []
         pops_gather = []
-        for _ in range(int(n_inst)):
-            sample = cudaq.sample(gen(), shots_count=shots)
+        for sample in samples:
             measurements, frequencies = zip(*sample.items())
             bits = np.array([[int(b) for b in m] for m in measurements], dtype=bool)
             freqs = np.asarray(frequencies, dtype=float)
             meas_gather.append(bits)
             pops_gather.append(np.sum(bits * (freqs[:, None] / shots), axis=0))
-        
-        # identify unique measurements
+
         meas = np.vstack(meas_gather)
         keep, _ = unique_boolean_rows(meas)
-        
         meas_per_ref.append(meas[keep])
         pops_avg_per_ref.append(np.vstack(pops_gather).mean(axis=0))
 
     return meas_per_ref, pops_avg_per_ref
-            
