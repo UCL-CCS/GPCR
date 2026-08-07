@@ -145,7 +145,7 @@ class IterativeQSCI:
 
     def construct_and_submit_circuits(
         self, t: float, use_async: bool | None = None
-    ) -> None:
+    ) -> Path:
         """Construct frontier-biased qDRIFT circuits and submit them to the backend.
 
         On remote targets (e.g. ``cudaq.set_target("iqm", ...)``) jobs are submitted
@@ -237,15 +237,20 @@ class IterativeQSCI:
             print(f"> Submitted {flat_idx} circuit(s) "
                   f"({len(n_per_ref)} ref(s); mode={dispatch_mode}). "
                   f"Job handles in {job_dir}")
+            
+        return self._submission_meta_path()
+    
 
-    def save_measurements_and_qubit_populations(self) -> None:
+    def save_measurements_and_qubit_populations(self, meta_path: Path) -> None:
         """Collect completed job results and save measurements / qubit populations.
 
         Requires a prior ``construct_and_submit_circuits(t)`` for the current
         iteration. Remote async jobs are resolved via persisted CUDA-Q futures;
         local sync jobs load the counts written at submission time.
         """
-        meta_path = self._submission_meta_path()
+        if isinstance(meta_path, str):
+            meta_path = Path(meta_path)
+            
         if not meta_path.exists():
             raise FileNotFoundError(
                 f"No submission data at {meta_path}. "
@@ -373,8 +378,8 @@ class IterativeQSCI:
             # NOTE: Term sampling is biased by the flux function, which corresponds with the 
             #       effective wavefunction "mass" carried out of the current variational 
             #       space by each Hamiltonian Pauli term.
-            self.construct_and_submit_circuits(t=t)
-            self.save_measurements_and_qubit_populations()
+            meta_path = self.construct_and_submit_circuits(t=t)
+            self.save_measurements_and_qubit_populations(meta_path=meta_path)
             
             # Extract new configurations from measurements. this includes a Hamming-based
             # recovery of near-miss bitstrings, and a qubit population biased expansion.

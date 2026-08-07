@@ -52,11 +52,11 @@ t = 0.2
 # NOTE: Term sampling is biased by the flux function, which corresponds with the
 #       effective wavefunction "mass" carried out of the current variational
 #       space by each Hamiltonian Pauli term.
-itsolver.construct_and_submit_circuits(t=t)
+meta_path = itsolver.construct_and_submit_circuits(t=t)
 
 # once the circuit jobs are complete, we can collect the measurements, 
 # estimate qubit populations, and save the results for use in the next step.
-itsolver.save_measurements_and_qubit_populations()
+itsolver.save_measurements_and_qubit_populations(meta_path=meta_path)
 
 # STEP (4)
 # Extract new configurations from measurements. this includes a Hamming-based
