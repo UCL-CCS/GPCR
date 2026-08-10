@@ -32,10 +32,6 @@ from .types import Wavefunction
 __all__ = [
     "SCISolver",
     "TemplateSCISolver",
-    "GuidedQSCIConfig",
-    "GuidedQSCIStep",
-    "GuidedQSCIResult",
-    "make_progress_printer",
 ]
 
 
@@ -161,76 +157,3 @@ class TemplateSCISolver(SCISolver):
         raise NotImplementedError(
             "return the HF occupation vector (n_qubits,) for the target sector"
         )
-
-
-# ══════════════════════════════════════════════════════════════════════════
-# Guided-QSCI driver
-# ══════════════════════════════════════════════════════════════════════════
-
-
-@dataclass
-class GuidedQSCIConfig:
-    """Calibration for :func:`guided_qsci`.
-
-    Defaults are the benchmarked optimum for hard, multireference systems.
-    """
-
-    alpha: float = 1.0  # frontier-bias exponent (0 => standard qDRIFT)
-    n_refs: int = 3  # cheap single-determinant references per step
-    alloc_power: float = (
-        0.5  # instance split ~ |c_D|^alloc_power (flatter => more exploration)
-    )
-    n_qdrift_instances: int = 50  # circuits pooled per step
-    shots: int = 4096  # measurement shots per circuit
-    eps: float = 0.1  # qDRIFT target error (sets samples per unit time^2)
-    g_eps: float = 1e-3  # frontier-bias floor
-    adaptive: bool = False  # ramp alpha when discovery stalls
-    seed: int | None = 0  # numpy RNG seed (cudaq sampling RNG is separate)
-    mem_elems: int = 4_000_000  # frontier-flux memory-chunking budget
-
-
-@dataclass
-class GuidedQSCIStep:
-    """Per-iteration summary passed to the optional ``callback``."""
-
-    iteration: int
-    t: float
-    n_samples: int
-    alpha: float
-    n_refs: int
-    n_configs: int
-    added: int
-    energy: float
-    reference_energy: float | None = None
-
-
-@dataclass
-class GuidedQSCIResult:
-    """Outcome of a guided-QSCI run."""
-
-    n_configs: list[int] = field(default_factory=list)
-    energies: list[float] = field(default_factory=list)
-    energy: float = float("nan")  # final SCI energy
-    configs: NDArray[np.bool_] | None = None  # final subspace determinants (M, Q)
-    wavefunction: Wavefunction | None = None  # final ground state
-
-
-def make_progress_printer(
-    reference_energy: float | None = None,
-) -> Callable[[GuidedQSCIStep], None]:
-    """Return a simple ``callback`` that prints per-iteration convergence."""
-
-    def _printer(step: GuidedQSCIStep) -> None:
-        msg = (
-            f"  it={step.iteration:3d}  t={step.t:.4f}  N={step.n_samples:3d}  "
-            f"a={step.alpha:.2f}  refs={step.n_refs}  "
-            f"n_configs={step.n_configs:4d}  (+{step.added:2d})  e_sci={step.energy:.6f}"
-        )
-        ref = (
-            reference_energy if reference_energy is not None else step.reference_energy
-        )
-        if ref is not None:
-            msg += f"  err={step.energy - ref:+.6f}"
-        print(msg)
-
-    return _printer
