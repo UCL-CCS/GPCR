@@ -67,13 +67,16 @@ log "Environment prefix: $PREFIX"
 # ----------------------------------------------------------------------------
 # 1. Install build/runtime dependencies (conda-forge)
 # ----------------------------------------------------------------------------
+# conda-forge compilers use platform tags (linux-64, linux-aarch64), not uname -m
+# (x86_64 → gcc_linux-64, aarch64 → gcc_linux-aarch64).
+CONDA_PLATFORM="$(conda info --json | python -c 'import json,sys; print(json.load(sys.stdin)["platform"])')"
 log "Installing build dependencies from conda-forge (OpenMPI, Boost, toolchain, Eigen)"
 conda install -y -c conda-forge \
     openmpi \
     libboost-devel \
     "libboost-mpi=*=mpi_openmpi*" \
-    gcc_linux-"$(uname -m)" \
-    gxx_linux-"$(uname -m)" \
+    "gcc_${CONDA_PLATFORM}" \
+    "gxx_${CONDA_PLATFORM}" \
     make \
     eigen
 log "Installing PySCF (FCIDUMP writer used by the DiceSolver backend)"

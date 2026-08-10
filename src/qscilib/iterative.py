@@ -137,26 +137,30 @@ class IterativeQSCI:
         refs = self.states[top]
         return n_samples, alloc, refs
     
-    def construct_and_submit_circuits(self, t: float) -> None:
-        """
-        Construct and submit circuits.
-        """
-        raise NotImplementedError(
-            "Currently this is done with cudaq within save_measurements_and_qubit_populations below.\nOnce the hardware "
-            "backend is integrated the circuit construction and submission should be separatated from the saving method."
-        )
-        np.savez(
-            self.temp_dir / f"submission_data_{self._itcount}.npz",
-            # ...
-        )
+    def _submission_meta_path(self) -> Path:
+        return self.temp_dir / f"submission_data_{self._itcount}.npz"
 
-    def save_measurements_and_qubit_populations(self, t: float) -> None:
+    def _job_dir(self) -> Path:
+        return self.temp_dir / f"jobs_{self._itcount}"
+
+    def construct_and_submit_circuits(
+        self, t: float, use_async: bool | None = None
+    ) -> Path:
+        """Construct frontier-biased qDRIFT circuits and submit them to the backend.
+
+        On remote targets (e.g. ``cudaq.set_target("iqm", ...)``) jobs are submitted
+        with ``sample_async`` and future payloads are written under ``jobs_{it}/`` so
+        results can be collected later. On local GPU/CPU targets, circuits are
+        sampled synchronously and raw counts are stored immediately (local CUDA-Q
+        futures cannot be persisted).
+
+        Job order is reference-major: all instances for ref 0, then ref 1, ...
         """
-        Save measurements and qubit populations.
-        """
+        import cudaq
+
         pvec = self.get_biasing_vector()
         n_samples, alloc, refs = self.get_sampling_allocation(t)
-        if self.verbose: 
+        if self.verbose:
             print(f"> At {t=:.2f} with target error {self.eps_evolution=}, need to sample "
                   f"{n_samples} terms per circuit instance.")
             print(
@@ -164,26 +168,59 @@ class IterativeQSCI:
                 f"{self.n_circuit_instances} total circuit instances as "
                 f"{' - '.join(map(str, alloc.tolist()))}."
             )
-        refs  = refs[alloc > 0]
+        refs = refs[alloc > 0]
         alloc = alloc[alloc > 0]
-        measurements_pooled, population_avg_per_ref = get_measurements(
+
+        async_dispatch = _cudaq_use_async_dispatch(use_async)
+        target = cudaq.get_target()
+        if self.verbose:
+            mode = "async (sample_async)" if async_dispatch else "sync (sample)"
+            print(f"> CUDA-Q sampling via {mode} on target '{target.name}'")
+
+        per_ref_kernels = build_qdrift_kernels_per_ref(
             self.paulistrings, self.coeffs, self.num_qubits,
             reference_dets=refs, allocation=alloc, pvec=pvec, t=t,
-            n_samples=n_samples, shots=self.shots,
-            use_async=None,  # auto: async on IQM/remote, sync on GPU
-            verbose=self.verbose,
+            n_samples=n_samples,
         )
-        if len(measurements_pooled) != len(population_avg_per_ref):
-            raise ValueError("measurements_pooled and population_avg_per_ref must have the same length")
-        # Save all scalar and shared parameters once
-        save_dict = dict(
+
+        job_dir = self._job_dir()
+        if job_dir.exists():
+            for stale in job_dir.glob("job_*"):
+                stale.unlink()
+        else:
+            job_dir.mkdir(parents=True, exist_ok=True)
+
+        n_per_ref = np.asarray([len(ks) for ks in per_ref_kernels], dtype=int)
+        flat_idx = 0
+        if async_dispatch:
+            # Submit the full batch before any blocking wait; persist futures in order.
+            for kernels in per_ref_kernels:
+                for kernel in kernels:
+                    fut = cudaq.sample_async(kernel, shots_count=self.shots)
+                    (job_dir / f"job_{flat_idx:04d}.future").write_text(str(fut))
+                    flat_idx += 1
+            dispatch_mode = "async"
+        else:
+            # Local backends cannot persist futures; store completed counts instead.
+            for kernels in per_ref_kernels:
+                for kernel in kernels:
+                    sample = cudaq.sample(kernel, shots_count=self.shots)
+                    bitstrings, frequencies = zip(*sample.items())
+                    np.savez(
+                        job_dir / f"job_{flat_idx:04d}.npz",
+                        bitstrings=np.asarray(bitstrings),
+                        frequencies=np.asarray(frequencies, dtype=float),
+                    )
+                    flat_idx += 1
+            dispatch_mode = "sync"
+
+        np.savez(
+            self._submission_meta_path(),
             t=t,
-            # circuit parameters
             shots=self.shots,
             eps_evolution=self.eps_evolution,
             n_circuit_instances=self.n_circuit_instances,
             n_refs=len(alloc),
-            # sampling parameters
             alpha=self.alpha,
             g_eps=self.g_eps,
             alloc_power=self.alloc_power,
@@ -191,12 +228,74 @@ class IterativeQSCI:
             alloc=alloc,
             refs=refs,
             pvec=pvec,
+            n_per_ref=n_per_ref,
+            n_jobs=flat_idx,
+            dispatch_mode=np.asarray(dispatch_mode),
+            target_name=np.asarray(target.name),
+        )
+        if self.verbose:
+            print(f"> Submitted {flat_idx} circuit(s) "
+                  f"({len(n_per_ref)} ref(s); mode={dispatch_mode}). "
+                  f"Job handles in {job_dir}")
+            
+        return self._submission_meta_path()
+    
+
+    def save_measurements_and_qubit_populations(self, meta_path: Path) -> None:
+        """Collect completed job results and save measurements / qubit populations.
+
+        Requires a prior ``construct_and_submit_circuits(t)`` for the current
+        iteration. Remote async jobs are resolved via persisted CUDA-Q futures;
+        local sync jobs load the counts written at submission time.
+        """
+        if isinstance(meta_path, str):
+            meta_path = Path(meta_path)
+            
+        if not meta_path.exists():
+            raise FileNotFoundError(
+                f"No submission data at {meta_path}. "
+                "Call construct_and_submit_circuits(t) first."
+            )
+        sub = np.load(meta_path, allow_pickle=False)
+        shots = int(sub["shots"])
+        n_per_ref = np.asarray(sub["n_per_ref"], dtype=int)
+        dispatch_mode = np.asarray(sub["dispatch_mode"]).item()
+        job_dir = self._job_dir()
+
+        samples_per_ref = collect_job_samples(
+            job_dir, n_per_ref=n_per_ref, dispatch_mode=dispatch_mode,
+        )
+        measurements_pooled, population_avg_per_ref = process_samples_per_ref(
+            samples_per_ref, shots=shots,
+        )
+        if len(measurements_pooled) != len(population_avg_per_ref):
+            raise ValueError("measurements_pooled and population_avg_per_ref must have the same length")
+
+        # Save all scalar and shared parameters once
+        save_dict = dict(
+            t=float(sub["t"]),
+            # circuit parameters
+            shots=shots,
+            eps_evolution=float(sub["eps_evolution"]),
+            n_circuit_instances=int(sub["n_circuit_instances"]),
+            n_refs=int(sub["n_refs"]),
+            # sampling parameters
+            alpha=float(sub["alpha"]),
+            g_eps=float(sub["g_eps"]),
+            alloc_power=float(sub["alloc_power"]),
+            n_samples=int(sub["n_samples"]),
+            alloc=sub["alloc"],
+            refs=sub["refs"],
+            pvec=sub["pvec"],
         )
         # Add each measurement and population result under its own key for each ref
         for idx, (meas, pop) in enumerate(zip(measurements_pooled, population_avg_per_ref)):
             save_dict[f"measurements_{idx}"] = meas
             save_dict[f"populations_{idx}"] = pop
         np.savez(self.temp_dir / f"measurement_data_{self._itcount}.npz", **save_dict)
+        if self.verbose:
+            print(f"> Saved measurement data for {len(measurements_pooled)} ref(s) "
+                  f"to {self.temp_dir / f'measurement_data_{self._itcount}.npz'}")
         
     def extract_new_configurations(self) -> np.ndarray[bool]:
         """
@@ -275,15 +374,12 @@ class IterativeQSCI:
 
             print(f"******* Iteration {self._itcount+1}/{maxiter} ({t = :.2f}) *******\n")
             
-            # TODO: hardware submission separate from saving:
-            # itsolver.construct_and_submit_circuits(t=1.3)
-
-            # Save the measurements and qubit populations from stochastic time evolution,
-            # averaging over the circuit instances allocated to each reference determinant.
+            # Construct/submit circuits, then collect & save results once jobs complete.
             # NOTE: Term sampling is biased by the flux function, which corresponds with the 
             #       effective wavefunction "mass" carried out of the current variational 
             #       space by each Hamiltonian Pauli term.
-            self.save_measurements_and_qubit_populations(t=t)
+            meta_path = self.construct_and_submit_circuits(t=t)
+            self.save_measurements_and_qubit_populations(meta_path=meta_path)
             
             # Extract new configurations from measurements. this includes a Hamming-based
             # recovery of near-miss bitstrings, and a qubit population biased expansion.
@@ -346,28 +442,11 @@ def _cudaq_use_async_dispatch(use_async: bool | None = None) -> bool:
     return target.name == "iqm" or bool(target.is_remote())
 
 
-def get_measurements(
+def build_qdrift_kernels_per_ref(
     paulistrings, coefficients, num_qubits,
-    reference_dets, allocation, pvec, t, *, n_samples, shots,
-    use_async: bool | None = None,
-    verbose: bool = False,
+    reference_dets, allocation, pvec, t, *, n_samples,
 ):
-    '''Pool frontier-biased qDRIFT circuits; return (unique bits, per-instance pops).
-
-    When the active CUDA-Q target is IQM (or any remote QPU), all circuit
-    instances are submitted with ``cudaq.sample_async`` before blocking on
-    results. Local GPU/CPU targets keep synchronous ``cudaq.sample``.
-    Pass ``use_async`` to override auto-detection.
-    '''
-    import cudaq
-
-    async_dispatch = _cudaq_use_async_dispatch(use_async)
-    if verbose:
-        target = cudaq.get_target()
-        mode = "async (sample_async)" if async_dispatch else "sync (sample)"
-        print(f"> CUDA-Q sampling via {mode} on target '{target.name}'")
-
-    # Build every kernel first so remote backends can queue the full batch.
+    """Build qDRIFT kernels grouped by reference (skips zero-allocation refs)."""
     per_ref_kernels = []
     for ref_det, n_inst in zip(reference_dets, allocation):
         if int(n_inst) == 0:
@@ -382,7 +461,94 @@ def get_measurements(
             n_samples=n_samples,
         )
         per_ref_kernels.append([gen() for _ in range(int(n_inst))])
+    return per_ref_kernels
 
+
+def collect_job_samples(job_dir: Path, *, n_per_ref: np.ndarray, dispatch_mode: str):
+    """Load job results in submission order, grouped by reference.
+
+    ``dispatch_mode="async"`` reconstructs CUDA-Q futures from ``job_XXXX.future``
+    files and blocks on ``.get()``. ``dispatch_mode="sync"`` loads precomputed
+    counts from ``job_XXXX.npz`` written at submission time.
+    """
+    import cudaq
+
+    samples_per_ref = []
+    flat_idx = 0
+    for n_inst in n_per_ref:
+        samples = []
+        for _ in range(int(n_inst)):
+            if dispatch_mode == "async":
+                path = job_dir / f"job_{flat_idx:04d}.future"
+                if not path.exists():
+                    raise FileNotFoundError(f"Missing async job handle: {path}")
+                fut = cudaq.AsyncSampleResult(path.read_text())
+                samples.append(fut.get())
+            elif dispatch_mode == "sync":
+                path = job_dir / f"job_{flat_idx:04d}.npz"
+                if not path.exists():
+                    raise FileNotFoundError(f"Missing sync job result: {path}")
+                data = np.load(path, allow_pickle=False)
+                # Mimic cudaq.SampleResult.items() → (bitstring, frequency)
+                samples.append(list(zip(
+                    data["bitstrings"].tolist(),
+                    data["frequencies"].tolist(),
+                )))
+            else:
+                raise ValueError(f"Unknown dispatch_mode={dispatch_mode!r}")
+            flat_idx += 1
+        samples_per_ref.append(samples)
+    return samples_per_ref
+
+
+def process_samples_per_ref(samples_per_ref, *, shots: int):
+    """Convert per-ref sample results into unique bitstrings and mean populations."""
+    meas_per_ref, pops_avg_per_ref = [], []
+    for samples in samples_per_ref:
+        meas_gather = []
+        pops_gather = []
+        for sample in samples:
+            # cudaq.SampleResult or list[(bitstring, frequency)] from sync store
+            items = sample.items() if hasattr(sample, "items") else sample
+            measurements, frequencies = zip(*items)
+            bits = np.array([[int(b) for b in m] for m in measurements], dtype=bool)
+            freqs = np.asarray(frequencies, dtype=float)
+            meas_gather.append(bits)
+            pops_gather.append(np.sum(bits * (freqs[:, None] / shots), axis=0))
+
+        meas = np.vstack(meas_gather)
+        keep, _ = unique_boolean_rows(meas)
+        meas_per_ref.append(meas[keep])
+        pops_avg_per_ref.append(np.vstack(pops_gather).mean(axis=0))
+    return meas_per_ref, pops_avg_per_ref
+
+
+def get_measurements(
+    paulistrings, coefficients, num_qubits,
+    reference_dets, allocation, pvec, t, *, n_samples, shots,
+    use_async: bool | None = None,
+    verbose: bool = False,
+):
+    '''Pool frontier-biased qDRIFT circuits; return (unique bits, per-instance pops).
+
+    Convenience wrapper that submits and collects in one call. Prefer
+    ``IterativeQSCI.construct_and_submit_circuits`` /
+    ``save_measurements_and_qubit_populations`` when submission and result
+    collection need to be separated (e.g. IQM queue latency).
+    '''
+    import cudaq
+
+    async_dispatch = _cudaq_use_async_dispatch(use_async)
+    if verbose:
+        target = cudaq.get_target()
+        mode = "async (sample_async)" if async_dispatch else "sync (sample)"
+        print(f"> CUDA-Q sampling via {mode} on target '{target.name}'")
+
+    per_ref_kernels = build_qdrift_kernels_per_ref(
+        paulistrings, coefficients, num_qubits,
+        reference_dets=reference_dets, allocation=allocation, pvec=pvec, t=t,
+        n_samples=n_samples,
+    )
     if async_dispatch:
         futures_per_ref = [
             [cudaq.sample_async(k, shots_count=shots) for k in kernels]
@@ -394,21 +560,4 @@ def get_measurements(
             [cudaq.sample(k, shots_count=shots) for k in kernels]
             for kernels in per_ref_kernels
         ]
-
-    meas_per_ref, pops_avg_per_ref = [], []
-    for samples in samples_per_ref:
-        meas_gather = []
-        pops_gather = []
-        for sample in samples:
-            measurements, frequencies = zip(*sample.items())
-            bits = np.array([[int(b) for b in m] for m in measurements], dtype=bool)
-            freqs = np.asarray(frequencies, dtype=float)
-            meas_gather.append(bits)
-            pops_gather.append(np.sum(bits * (freqs[:, None] / shots), axis=0))
-
-        meas = np.vstack(meas_gather)
-        keep, _ = unique_boolean_rows(meas)
-        meas_per_ref.append(meas[keep])
-        pops_avg_per_ref.append(np.vstack(pops_gather).mean(axis=0))
-
-    return meas_per_ref, pops_avg_per_ref
+    return process_samples_per_ref(samples_per_ref, shots=shots)
