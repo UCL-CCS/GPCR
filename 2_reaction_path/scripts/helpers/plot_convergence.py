@@ -12,31 +12,38 @@ Usage:
     python _04_plot_convergence.py R/ T1/ --labels R T1       # compare
     python _04_plot_convergence.py R/ --output convergence.png
 """
+
 from __future__ import annotations
-import argparse, subprocess, tempfile, sys
+import argparse
+import subprocess
+import tempfile
+import sys
 from pathlib import Path
 import numpy as np
 
 try:
     import matplotlib
-    matplotlib.use('Agg')
+
+    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 except ImportError:
-    print("ERROR: matplotlib required"); sys.exit(1)
+    print("ERROR: matplotlib required")
+    sys.exit(1)
 
 # ── Atom definitions (must match 03_pes_analysis_v8.sh) ──
 DIST_ATOMS = {
-    'N': {'resid': 381, 'name': 'ND1'},
-    'H': {'resid': 383, 'name': 'HG1'},
-    'O': {'resid': 383, 'name': 'OG1'},
-    'C': {'resid': 382, 'name': 'C'},
+    "N": {"resid": 381, "name": "ND1"},
+    "H": {"resid": 383, "name": "HG1"},
+    "O": {"resid": 383, "name": "OG1"},
+    "C": {"resid": 382, "name": "C"},
 }
 DIST_PAIRS = [
-    ('N', 'H', 'N-H (rc1, proton transfer)'),
-    ('C', 'O', 'C-O (rc2, nucleophilic attack)'),
-    ('O', 'H', 'O-H (hydroxyl bond)'),
-    ('N', 'O', 'N-O (donor-acceptor)'),
+    ("N", "H", "N-H (rc1, proton transfer)"),
+    ("C", "O", "C-O (rc2, nucleophilic attack)"),
+    ("O", "H", "O-H (hydroxyl bond)"),
+    ("N", "O", "N-O (donor-acceptor)"),
 ]
+
 
 def find_atom_index_gro(gro_file: Path, resid: int, name: str) -> int | None:
     with open(gro_file) as f:
@@ -54,17 +61,21 @@ def find_atom_index_gro(gro_file: Path, resid: int, name: str) -> int | None:
             return anum
     return None
 
+
 def get_atom_indices(gro_file: Path) -> dict[str, int] | None:
     indices = {}
     for label, spec in DIST_ATOMS.items():
-        idx = find_atom_index_gro(gro_file, spec['resid'], spec['name'])
+        idx = find_atom_index_gro(gro_file, spec["resid"], spec["name"])
         if idx is None:
             return None
         indices[label] = idx
     return indices
 
+
 def extract_distances_from_trr(
-    point_dir: Path, atom_indices: dict[str, int], gmx_cmd: str = "gmx_mpi_d",
+    point_dir: Path,
+    atom_indices: dict[str, int],
+    gmx_cmd: str = "gmx_mpi_d",
 ) -> dict[str, tuple[np.ndarray, np.ndarray]] | None:
     """Extract distances from .trr via gmx traj -ox."""
     trr = point_dir / "reopt.trr"
@@ -72,18 +83,32 @@ def extract_distances_from_trr(
     if not trr.exists() or trr.stat().st_size < 100 or not tpr.exists():
         return None
 
-    idx_list = [atom_indices[k] for k in ['N', 'H', 'O', 'C']]
-    ndx_path = tempfile.mktemp(suffix='.ndx')
-    coords_path = tempfile.mktemp(suffix='.xvg')
+    idx_list = [atom_indices[k] for k in ["N", "H", "O", "C"]]
+    ndx_path = tempfile.mktemp(suffix=".ndx")
+    coords_path = tempfile.mktemp(suffix=".xvg")
     try:
-        with open(ndx_path, 'w') as f:
+        with open(ndx_path, "w") as f:
             f.write("[ dist_atoms ]\n")
             f.write(" ".join(str(i) for i in idx_list) + "\n")
 
         result = subprocess.run(
-            [gmx_cmd, "traj", "-f", str(trr), "-s", str(tpr),
-             "-n", ndx_path, "-ox", coords_path],
-            input="0\n", capture_output=True, text=True, timeout=120)
+            [
+                gmx_cmd,
+                "traj",
+                "-f",
+                str(trr),
+                "-s",
+                str(tpr),
+                "-n",
+                ndx_path,
+                "-ox",
+                coords_path,
+            ],
+            input="0\n",
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
 
         if result.returncode != 0:
             print(f"    gmx traj failed: {result.stderr[-200:]}")
@@ -92,24 +117,31 @@ def extract_distances_from_trr(
         times, all_coords = [], []
         with open(coords_path) as f:
             for line in f:
-                if line.startswith(('#', '@')):
+                if line.startswith(("#", "@")):
                     continue
                 parts = line.split()
                 if len(parts) < 13:
                     continue
                 times.append(float(parts[0]))
-                all_coords.append(np.array([float(x) for x in parts[1:13]]).reshape(4, 3))
+                all_coords.append(
+                    np.array([float(x) for x in parts[1:13]]).reshape(4, 3)
+                )
 
         if not all_coords:
             return None
 
         times = np.array(times)
         coords = np.array(all_coords)  # (nframes, 4, 3) in nm
-        atom_map = {'N': 0, 'H': 1, 'O': 2, 'C': 3}
+        atom_map = {"N": 0, "H": 1, "O": 2, "C": 3}
 
         dists = {}
         for a1, a2, pair_label in DIST_PAIRS:
-            d = np.linalg.norm(coords[:, atom_map[a1]] - coords[:, atom_map[a2]], axis=1) * 10.0
+            d = (
+                np.linalg.norm(
+                    coords[:, atom_map[a1]] - coords[:, atom_map[a2]], axis=1
+                )
+                * 10.0
+            )
             dists[pair_label] = (times, d)
         return dists
     except Exception as e:
@@ -119,7 +151,10 @@ def extract_distances_from_trr(
         Path(ndx_path).unlink(missing_ok=True)
         Path(coords_path).unlink(missing_ok=True)
 
-def get_distances_from_gro(gro_file: Path, atom_indices: dict[str, int]) -> dict[str, float]:
+
+def get_distances_from_gro(
+    gro_file: Path, atom_indices: dict[str, int]
+) -> dict[str, float]:
     coords = {}
     with open(gro_file) as f:
         lines = f.readlines()
@@ -143,18 +178,23 @@ def get_distances_from_gro(gro_file: Path, atom_indices: dict[str, int]) -> dict
         result[pair_label] = float(np.linalg.norm(coords[a1] - coords[a2]))
     return result
 
+
 def extract_energy_from_edr(edr_file: Path, gmx_cmd: str = "gmx_mpi_d"):
-    tmp_path = tempfile.mktemp(suffix='.xvg')
+    tmp_path = tempfile.mktemp(suffix=".xvg")
     try:
         result = subprocess.run(
             [gmx_cmd, "energy", "-f", str(edr_file), "-o", tmp_path],
-            input="Potential\n", capture_output=True, text=True, timeout=60)
+            input="Potential\n",
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         if result.returncode != 0:
             raise RuntimeError(f"gmx energy failed:\n{result.stderr[-500:]}")
         steps, energies = [], []
         with open(tmp_path) as f:
             for line in f:
-                if line.startswith(('#', '@')):
+                if line.startswith(("#", "@")):
                     continue
                 parts = line.split()
                 if len(parts) >= 2:
@@ -164,13 +204,14 @@ def extract_energy_from_edr(edr_file: Path, gmx_cmd: str = "gmx_mpi_d"):
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 
+
 def extract_cp2k_energies(point_dir: Path):
     for name in ["reopt_cp2k.out", "pes_cp2k.out"]:
         f = point_dir / name
         if f.exists():
             energies = []
             for line in f.read_text().splitlines():
-                if 'Total FORCE_EVAL ( QMMM )' in line:
+                if "Total FORCE_EVAL ( QMMM )" in line:
                     try:
                         energies.append(float(line.split()[-1]))
                     except (ValueError, IndexError):
@@ -178,6 +219,7 @@ def extract_cp2k_energies(point_dir: Path):
             if energies:
                 return list(range(len(energies))), energies
     return [], []
+
 
 def plot_convergence(point_dirs, labels, output_file, gmx_cmd="gmx_mpi_d"):
     n = len(point_dirs)
@@ -202,10 +244,15 @@ def plot_convergence(point_dirs, labels, output_file, gmx_cmd="gmx_mpi_d"):
                 steps, e = extract_energy_from_edr(edr, gmx_cmd)
                 if len(e) > 0:
                     rel = e - e[0]
-                    ax_gro.plot(steps, rel, '-o', color=c, label=label, ms=2, lw=1)
-                    ax_gro.annotate(f"d={rel[-1]:.1f} ({len(steps)} steps)",
-                        xy=(steps[-1], rel[-1]), fontsize=7, color=c,
-                        textcoords="offset points", xytext=(5, 5))
+                    ax_gro.plot(steps, rel, "-o", color=c, label=label, ms=2, lw=1)
+                    ax_gro.annotate(
+                        f"d={rel[-1]:.1f} ({len(steps)} steps)",
+                        xy=(steps[-1], rel[-1]),
+                        fontsize=7,
+                        color=c,
+                        textcoords="offset points",
+                        xytext=(5, 5),
+                    )
             except RuntimeError as ex:
                 print(f"  WARNING: {label}: {ex}")
 
@@ -213,10 +260,15 @@ def plot_convergence(point_dirs, labels, output_file, gmx_cmd="gmx_mpi_d"):
         if cp2k_e:
             ce = np.array(cp2k_e)
             rel_c = (ce - ce[0]) * 627.509
-            ax_cp2k.plot(cp2k_s, rel_c, '-o', color=c, label=label, ms=2, lw=1)
-            ax_cp2k.annotate(f"d={rel_c[-1]:.2f} kcal/mol ({len(ce)} evals)",
-                xy=(cp2k_s[-1], rel_c[-1]), fontsize=7, color=c,
-                textcoords="offset points", xytext=(5, 5))
+            ax_cp2k.plot(cp2k_s, rel_c, "-o", color=c, label=label, ms=2, lw=1)
+            ax_cp2k.annotate(
+                f"d={rel_c[-1]:.2f} kcal/mol ({len(ce)} evals)",
+                xy=(cp2k_s[-1], rel_c[-1]),
+                fontsize=7,
+                color=c,
+                textcoords="offset points",
+                xytext=(5, 5),
+            )
 
         # Rows 2-3: Distances
         gro_cands = [pdir / "conf.gro", pdir / "reopt.gro", pdir / "pes.gro"]
@@ -234,47 +286,68 @@ def plot_convergence(point_dirs, labels, output_file, gmx_cmd="gmx_mpi_d"):
             for pair_label, (times, dists) in dist_data.items():
                 ax = dist_axes.get(pair_label)
                 if ax:
-                    ax.plot(times, dists, '-o', color=c, label=label, ms=2, lw=1)
-                    ax.annotate(f"{dists[-1]:.3f} A", xy=(times[-1], dists[-1]),
-                        fontsize=7, color=c, textcoords="offset points", xytext=(5, 5))
+                    ax.plot(times, dists, "-o", color=c, label=label, ms=2, lw=1)
+                    ax.annotate(
+                        f"{dists[-1]:.3f} A",
+                        xy=(times[-1], dists[-1]),
+                        fontsize=7,
+                        color=c,
+                        textcoords="offset points",
+                        xytext=(5, 5),
+                    )
         else:
             print(f"  NOTE: No .trr for {label}, showing initial/final only")
             init_d = get_distances_from_gro(gro, atom_idx)
             final_gro = pdir / "reopt.gro"
-            final_d = get_distances_from_gro(final_gro, atom_idx) if final_gro.exists() else {}
+            final_d = (
+                get_distances_from_gro(final_gro, atom_idx)
+                if final_gro.exists()
+                else {}
+            )
             for pair_label, ax in dist_axes.items():
                 vals, xlbls = [], []
                 if pair_label in init_d:
-                    vals.append(init_d[pair_label]); xlbls.append('init')
+                    vals.append(init_d[pair_label])
+                    xlbls.append("init")
                 if pair_label in final_d:
-                    vals.append(final_d[pair_label]); xlbls.append('final')
+                    vals.append(final_d[pair_label])
+                    xlbls.append("final")
                 if vals:
                     ax.bar([f"{label}\n{x}" for x in xlbls], vals, color=c, alpha=0.7)
 
     # Format
-    ax_gro.set(xlabel="Minimization step", ylabel="dE (kJ/mol)",
-               title="GROMACS potential energy change")
-    ax_gro.legend(fontsize=8); ax_gro.grid(True, alpha=0.3)
-    ax_gro.axhline(y=0, color='gray', ls='--', lw=0.5)
+    ax_gro.set(
+        xlabel="Minimization step",
+        ylabel="dE (kJ/mol)",
+        title="GROMACS potential energy change",
+    )
+    ax_gro.legend(fontsize=8)
+    ax_gro.grid(True, alpha=0.3)
+    ax_gro.axhline(y=0, color="gray", ls="--", lw=0.5)
 
-    ax_cp2k.set(xlabel="CP2K evaluation", ylabel="dE (kcal/mol)",
-                title="CP2K QMMM energy change")
-    ax_cp2k.legend(fontsize=8); ax_cp2k.grid(True, alpha=0.3)
-    ax_cp2k.axhline(y=0, color='gray', ls='--', lw=0.5)
+    ax_cp2k.set(
+        xlabel="CP2K evaluation",
+        ylabel="dE (kcal/mol)",
+        title="CP2K QMMM energy change",
+    )
+    ax_cp2k.legend(fontsize=8)
+    ax_cp2k.grid(True, alpha=0.3)
+    ax_cp2k.axhline(y=0, color="gray", ls="--", lw=0.5)
 
     for pair_label, ax in dist_axes.items():
-        short = pair_label.split('(')[0].strip()
+        short = pair_label.split("(")[0].strip()
         ax.set(xlabel="Time / step", ylabel=f"{short} (A)", title=pair_label)
-        ax.legend(fontsize=8); ax.grid(True, alpha=0.3)
+        ax.legend(fontsize=8)
+        ax.grid(True, alpha=0.3)
 
-    fig.suptitle("QM/MM Reoptimization Convergence", fontsize=14, fontweight='bold')
+    fig.suptitle("QM/MM Reoptimization Convergence", fontsize=14, fontweight="bold")
     fig.tight_layout()
-    fig.savefig(str(output_file), dpi=150, bbox_inches='tight')
+    fig.savefig(str(output_file), dpi=150, bbox_inches="tight")
     print(f"  Plot saved: {output_file}")
 
     # Text summary
-    sf = output_file.with_suffix('.txt')
-    with open(sf, 'w') as f:
+    sf = output_file.with_suffix(".txt")
+    with open(sf, "w") as f:
         f.write("QM/MM Reoptimization Convergence Summary\n" + "=" * 60 + "\n\n")
         for pdir, label in zip(point_dirs, labels):
             f.write(f"{label}:\n")
@@ -286,16 +359,18 @@ def plot_convergence(point_dirs, labels, output_file, gmx_cmd="gmx_mpi_d"):
                         f.write(f"  GROMACS steps:    {len(steps)}\n")
                         f.write(f"  E(first):         {e[0]:.2f} kJ/mol\n")
                         f.write(f"  E(last):          {e[-1]:.2f} kJ/mol\n")
-                        f.write(f"  dE(total):        {e[-1]-e[0]:.2f} kJ/mol\n")
+                        f.write(f"  dE(total):        {e[-1] - e[0]:.2f} kJ/mol\n")
                         p90 = int(0.9 * len(e))
-                        f.write(f"  dE(last 10%):     {e[-1]-e[p90]:.2f} kJ/mol\n")
+                        f.write(f"  dE(last 10%):     {e[-1] - e[p90]:.2f} kJ/mol\n")
                 except RuntimeError:
                     pass
             _, cp2k_e = extract_cp2k_energies(pdir)
             if cp2k_e:
                 f.write(f"  CP2K evals:       {len(cp2k_e)}\n")
                 f.write(f"  CP2K E(last):     {cp2k_e[-1]:.10f} Ha\n")
-                f.write(f"  CP2K dE:          {(cp2k_e[-1]-cp2k_e[0])*627.509:.4f} kcal/mol\n")
+                f.write(
+                    f"  CP2K dE:          {(cp2k_e[-1] - cp2k_e[0]) * 627.509:.4f} kcal/mol\n"
+                )
             gro_cands = [pdir / "reopt.gro", pdir / "conf.gro"]
             gro = next((g for g in gro_cands if g.exists()), None)
             if gro:
@@ -309,17 +384,21 @@ def plot_convergence(point_dirs, labels, output_file, gmx_cmd="gmx_mpi_d"):
             f.write("\n")
     print(f"  Summary saved: {sf}")
 
+
 def main():
     ap = argparse.ArgumentParser(description="Plot QM/MM reoptimization convergence.")
-    ap.add_argument('dirs', nargs='+', type=Path)
-    ap.add_argument('--labels', nargs='+', default=None)
-    ap.add_argument('--output', '-o', type=Path, default=None)
-    ap.add_argument('--gmx', default='gmx_mpi_d')
+    ap.add_argument("dirs", nargs="+", type=Path)
+    ap.add_argument("--labels", nargs="+", default=None)
+    ap.add_argument("--output", "-o", type=Path, default=None)
+    ap.add_argument("--gmx", default="gmx_mpi_d")
     args = ap.parse_args()
     labels = args.labels or [d.name for d in args.dirs]
-    assert len(labels) == len(args.dirs), f"{len(labels)} labels for {len(args.dirs)} dirs"
+    assert len(labels) == len(args.dirs), (
+        f"{len(labels)} labels for {len(args.dirs)} dirs"
+    )
     output = args.output or (args.dirs[0] / "convergence.png")
     plot_convergence([d.resolve() for d in args.dirs], labels, output, args.gmx)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     main()

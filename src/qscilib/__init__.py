@@ -1,6 +1,6 @@
 """
-qscilib: 
-    iterative frontier-guided qubit population dynamics 
+qscilib:
+    iterative frontier-guided qubit population dynamics
     quantum-selected configuration interaction (QSCI).
 """
 

@@ -10,7 +10,7 @@ maps every archived file to where it belongs inside `1_molecular_structure/`.
 
 To reproduce a run, either re-run its `run` job to regenerate the outputs
 from the committed inputs (`build/`, `mdp/`), or download the files from Zenodo and
-place them as mapped below. 
+place them as mapped below.
 
 All paths in the "Place at" columns are relative to `1_molecular_structure/`.
 

@@ -10,6 +10,7 @@ Writes: raw counts CSVs + qdrift_info.json
 
 All parameters passed via command-line arguments.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -26,14 +27,17 @@ import numpy as np
 # qDRIFT utilities (from utils.py, self-contained)
 # ══════════════════════════════════════════════════════════════
 
+
 def validate_paulistrings(paulistrings, return_obj_array=False):
     n_terms = len(paulistrings)
     assert n_terms > 0, "No Pauli strings provided."
-    assert len(set(map(len, paulistrings))) == 1, \
+    assert len(set(map(len, paulistrings))) == 1, (
         "Pauli strings have differing lengths."
+    )
     obj = np.asarray(list(map(list, paulistrings)))
-    assert set(obj.flatten().tolist()).issubset({"I", "X", "Y", "Z"}), \
+    assert set(obj.flatten().tolist()).issubset({"I", "X", "Y", "Z"}), (
         "Non-Pauli character found."
+    )
     if return_obj_array:
         return obj
 
@@ -52,15 +56,20 @@ def sample_qdrift_indices(coeffs, n_samples):
     coeffs = np.asarray(coeffs)
     l1_norm = np.linalg.norm(coeffs, ord=1)
     coeff_dist = abs(coeffs) / l1_norm
-    return np.random.choice(
-        np.arange(len(coeffs)), n_samples, p=coeff_dist
-    ).tolist()
+    return np.random.choice(np.arange(len(coeffs)), n_samples, p=coeff_dist).tolist()
 
 
 def build_qdrift_kernel_instance(
-    *, num_qubits, ref_qubits, tau, paulistrings, coefficients, sampled_indices,
+    *,
+    num_qubits,
+    ref_qubits,
+    tau,
+    paulistrings,
+    coefficients,
+    sampled_indices,
 ):
     import cudaq
+
     k = cudaq.make_kernel()
     q = k.qalloc(num_qubits)
 
@@ -78,8 +87,14 @@ def build_qdrift_kernel_instance(
 
 
 def get_qdrift_kernel_instance_generator(
-    num_qubits, ref_qubits, paulistrings, coefficients,
-    t, eps=None, n_samples=None, filter_identity=False
+    num_qubits,
+    ref_qubits,
+    paulistrings,
+    coefficients,
+    t,
+    eps=None,
+    n_samples=None,
+    filter_identity=False,
 ):
     validate_paulistrings(paulistrings)
 
@@ -90,14 +105,19 @@ def get_qdrift_kernel_instance_generator(
         coefficients = [c for c, m in zip(coefficients, mask) if m]
 
     tau, n_samples_eff = get_qdrift_parameters(
-        coeffs=coefficients, t=t, eps=eps, n_samples=n_samples)
+        coeffs=coefficients, t=t, eps=eps, n_samples=n_samples
+    )
 
     def qdrift_kernel_instance():
         sampled_indices = sample_qdrift_indices(coefficients, n_samples_eff)
         return build_qdrift_kernel_instance(
-            num_qubits=num_qubits, ref_qubits=ref_qubits, tau=tau,
-            paulistrings=paulistrings, coefficients=coefficients,
-            sampled_indices=sampled_indices)
+            num_qubits=num_qubits,
+            ref_qubits=ref_qubits,
+            tau=tau,
+            paulistrings=paulistrings,
+            coefficients=coefficients,
+            sampled_indices=sampled_indices,
+        )
 
     return qdrift_kernel_instance
 
@@ -106,9 +126,12 @@ def get_qdrift_kernel_instance_generator(
 # Main
 # ══════════════════════════════════════════════════════════════
 
+
 def parse_args():
     p = argparse.ArgumentParser(description="qDRIFT QPU execution for one geometry")
-    p.add_argument("--embedding-dir", required=True, help="Step 06 output dir for this geometry")
+    p.add_argument(
+        "--embedding-dir", required=True, help="Step 06 output dir for this geometry"
+    )
     p.add_argument("--output-dir", required=True, help="Output dir for raw counts")
     p.add_argument("--label", default="", help="Geometry label (R, TS, T1)")
 
@@ -116,7 +139,9 @@ def parse_args():
     p.add_argument("--t-total", type=float, default=0.1, help="Total evolution time")
     p.add_argument("--eps", type=float, default=500, help="qDRIFT error bound")
     p.add_argument("--n-steps", type=int, default=2, help="Number of time steps")
-    p.add_argument("--n-instances", type=int, default=2, help="qDRIFT instances per step")
+    p.add_argument(
+        "--n-instances", type=int, default=2, help="qDRIFT instances per step"
+    )
     p.add_argument("--shots", type=int, default=1000, help="Shots per instance")
 
     # QPU target
@@ -124,8 +149,12 @@ def parse_args():
     p.add_argument("--target-url", default=os.environ.get("QPU_URL"), help="QPU URL")
 
     # Use H_emb or H_std
-    p.add_argument("--hamiltonian", default="emb", choices=["emb", "std"],
-                    help="Which Hamiltonian to use (emb=embedded, std=standard)")
+    p.add_argument(
+        "--hamiltonian",
+        default="emb",
+        choices=["emb", "std"],
+        help="Which Hamiltonian to use (emb=embedded, std=standard)",
+    )
 
     return p.parse_args()
 
@@ -144,7 +173,9 @@ def main():
     print(f"  Output dir:    {out_dir}")
     print(f"  Hamiltonian:   H_{args.hamiltonian}")
     print(f"  t_total={args.t_total}  eps={args.eps}")
-    print(f"  n_steps={args.n_steps}  n_instances={args.n_instances}  shots={args.shots}")
+    print(
+        f"  n_steps={args.n_steps}  n_instances={args.n_instances}  shots={args.shots}"
+    )
     print(f"  Target: {args.target} @ {args.target_url}")
     print("=" * 60)
 
@@ -155,7 +186,7 @@ def main():
         print(f"ERROR: {ham_path} not found")
         sys.exit(1)
 
-    with open(ham_path, "r") as f:
+    with open(ham_path) as f:
         H = json.load(f)
 
     print(f"Loaded {ham_file}: {len(H)} Pauli terms")
@@ -178,18 +209,20 @@ def main():
 
     # Validate
     validate_paulistrings(pauliwords)
-    assert len(pauliwords[0]) == n_qubits, \
+    assert len(pauliwords[0]) == n_qubits, (
         f"Pauli string length {len(pauliwords[0])} != n_qubits {n_qubits}"
+    )
 
     # ── qDRIFT parameters ──
     tau, n_samples = get_qdrift_parameters(coeffs=coeffs, t=args.t_total, eps=args.eps)
-    print(f"\nqDRIFT parameters:")
+    print("\nqDRIFT parameters:")
     print(f"  L1 norm:   {np.linalg.norm(coeffs, ord=1):.4f}")
     print(f"  tau:       {tau:.8e}")
     print(f"  N_samples: {n_samples}")
 
     # ── Connect to QPU ──
     import cudaq
+
     print(f"\nConnecting to QPU: {args.target} @ {args.target_url}")
     cudaq.set_target(args.target, url=args.target_url)
 
@@ -234,7 +267,8 @@ def main():
         )
 
         tau_step, n_samples_step = get_qdrift_parameters(
-            coeffs=coeffs, t=t_current, eps=args.eps)
+            coeffs=coeffs, t=t_current, eps=args.eps
+        )
         print(f"    tau={tau_step:.8e}  n_samples={n_samples_step}")
 
         for ind in range(args.n_instances):
@@ -255,19 +289,21 @@ def main():
                 for bitstring, count in counts.items():
                     w.writerow([bitstring, count])
 
-            print(f"done ({t1-t0:.1f}s, {len(counts)} unique bitstrings)")
+            print(f"done ({t1 - t0:.1f}s, {len(counts)} unique bitstrings)")
 
-            qdrift_info["runs"].append({
-                "step": step,
-                "t": float(t_current),
-                "tau": float(tau_step),
-                "ind": int(ind),
-                "n_samples": int(n_samples_step),
-                "shots": int(args.shots),
-                "sample_time_s": float(t1 - t0),
-                "n_unique_bitstrings": len(counts),
-                "counts_csv": csv_name,
-            })
+            qdrift_info["runs"].append(
+                {
+                    "step": step,
+                    "t": float(t_current),
+                    "tau": float(tau_step),
+                    "ind": int(ind),
+                    "n_samples": int(n_samples_step),
+                    "shots": int(args.shots),
+                    "sample_time_s": float(t1 - t0),
+                    "n_unique_bitstrings": len(counts),
+                    "counts_csv": csv_name,
+                }
+            )
 
     t_wall_total = time.time() - t_wall_start
     qdrift_info["total_wall_time_s"] = t_wall_total
@@ -291,11 +327,11 @@ def main():
         json.dump(input_json, f)
     print(f"Wrote: {input_path}")
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"qDRIFT complete: {args.label}")
     print(f"  {len(qdrift_info['runs'])} runs × {args.shots} shots")
     print(f"  Wall time: {t_wall_total:.1f}s")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
 
 if __name__ == "__main__":

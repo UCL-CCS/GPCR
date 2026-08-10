@@ -31,7 +31,9 @@ ecore = float(mol.energy_nuc())
 
 e_fci = fci.FCI(mf).kernel()[0]
 n_dets = comb(norb, nelec[0]) * comb(norb, nelec[1])
-print(f"norb = {norb}   nelec = {nelec}   qubits = {2 * norb}   FCI determinants = {n_dets}")
+print(
+    f"norb = {norb}   nelec = {nelec}   qubits = {2 * norb}   FCI determinants = {n_dets}"
+)
 print(f"RHF = {mf.e_tot:.8f} Ha")
 print(f"FCI = {e_fci:.8f} Ha   (correlation energy = {e_fci - mf.e_tot:+.4f} Ha)")
 
@@ -40,7 +42,7 @@ itsolver = IterativeQSCI(h1_mo, eri_mo, norb, nelec, ecore, verbose=True)
 # example initial reference configuration below. Can just be a single HF reference or several.
 ref_config = itsolver.solver.hartree_fock_configuration()
 # NOTE: if config is in the encoded space can map back into canonical space:
-#       ref_config = itsolver.fermionic_decoder(itsolver.solver.hartree_fock_configuration()) 
+#       ref_config = itsolver.fermionic_decoder(itsolver.solver.hartree_fock_configuration())
 itsolver.reset(ref_config)
 
 itsolver.shots = 128
@@ -54,7 +56,7 @@ t = 0.2
 #       space by each Hamiltonian Pauli term.
 meta_path = itsolver.construct_and_submit_circuits(t=t)
 
-# once the circuit jobs are complete, we can collect the measurements, 
+# once the circuit jobs are complete, we can collect the measurements,
 # estimate qubit populations, and save the results for use in the next step.
 itsolver.save_measurements_and_qubit_populations(meta_path=meta_path)
 
