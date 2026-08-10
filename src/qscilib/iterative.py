@@ -1,13 +1,12 @@
+from numpy.typing import NDArray
 from datetime import datetime
 from pathlib import Path
-
+import ferrmion as fr
 import numpy as np
-from openfermion import InteractionOperator
-from openfermion.transforms.opconversions.jordan_wigner import (
-    _jordan_wigner_interaction_op,
-)
 from pyscf import ao2mo
 from symmer.operators import PauliwordOp
+import cudaq
+
 
 from qscilib.frontierflux import FrontierFlux
 
@@ -57,12 +56,12 @@ class IterativeQSCI:
 
     def __init__(
         self,
-        h1_mo: np.ndarray[float],
-        eri_mo: np.ndarray[float],
+        h1_mo: NDArray[np.floating],
+        eri_mo: NDArray[np.floating],
         norb: int,
         nelec: tuple[int, int],
         ecore: float,
-        solver_class: type[SCISolver] = DiceSolver,
+        solver_class: type[DiceSolver] = DiceSolver,
         verbose: bool = True,
         temp_dir: str = "temp",
     ) -> None:
@@ -82,26 +81,17 @@ class IterativeQSCI:
 
         # initialize the solver
         self.solver = solver_class.from_integrals(h1_mo, eri_mo, norb, nelec, ecore)
-        self.amps = None
-        self.states = None
+        self.amps = np.array([])
+        self.states = np.array([])
 
-        # TODO: replace naive molecular_pauli_hamiltonian with different Fermionic encoding scheme.
-        H_pauli = molecular_pauli_hamiltonian(h1_mo, eri_mo, ecore, norb)
+        self.hamiltonian = molecular_pauli_hamiltonian(h1_mo, eri_mo, ecore, norb)
+        self.num_qubits = self.hamiltonian.n_modes
 
         # TODO: Also need to define a decoding function for nontrivial encodings - placeholder below.
         self.fermionic_decoder = lambda x: x
 
-        # only need the Pauli strings and coefficients for circuit construction:
-        self.paulistrings, self.coeffs, self.x_block, self.num_qubits = pauli_arrays(
-            H_pauli, drop_identity=True, normalise=True
-        )
         if self.verbose:
-            print(f"> {self.num_qubits = }, {len(self.paulistrings) = }")
-
-        # build flux function for term biasing based on downstream wf coefficients
-        self.flux = FrontierFlux(self.x_block, self.num_qubits)
-        if self.verbose:
-            print(f"> Unique X-patterns = {self.flux.n_unique_patterns}")
+            print(f"> {self.num_qubits = }, {len(self.hamiltonian.indices) = }")
 
     def update_wf_info(self) -> None:
         """
@@ -111,7 +101,7 @@ class IterativeQSCI:
         self.amps = np.abs(np.asarray(wf.coeff_vec))
         self.states = np.asarray(wf.state_matrix, dtype=bool)
 
-    def reset(self, config: np.ndarray[bool]) -> None:
+    def reset(self, config: NDArray[np.bool]) -> None:
         """
         Reset the solver to given configuration(s). E.g. HF initialization.
         """
@@ -121,25 +111,14 @@ class IterativeQSCI:
             print(f"> Energy after reset = {self.solver.energy:.8f} Ha\n")
         self.update_wf_info()
 
-    def get_biasing_vector(self) -> np.ndarray[float]:
-        """
-        Build biasing vector for term selection based on wavefunction coefficients.
-
-        Frontier-biased inclusion probabilities (alpha=0 is plain qDRIFT).
-        """
-        if self.amps is None or self.states is None:
-            raise ValueError("Wavefunction information not yet updated.")
-        g = self.flux(self.states, self.amps)
-        pvec = frontier_bias_pvec(self.coeffs, g, alpha=self.alpha, g_eps=self.g_eps)
-        return pvec
-
     def get_sampling_allocation(
-        self, t: float
-    ) -> tuple[int, np.ndarray[int], np.ndarray[bool]]:
+        self, t: float, coeffs: NDArray[np.floating | np.complexfloating]
+    ) -> tuple[int, NDArray[np.integer], NDArray[np.bool]]:
         """
         Allocate instances based on wavefunction coefficients.
         """
-        n_samples = qdrift_n_samples(self.coeffs, t, self.eps_evolution)
+
+        n_samples = qdrift_n_samples(coeffs, t, self.eps_evolution)
         top = np.argsort(self.amps)[::-1][: self.n_refs]
         alloc = allocate_instances(
             self.n_circuit_instances, self.amps[top] ** self.alloc_power
@@ -166,10 +145,17 @@ class IterativeQSCI:
 
         Job order is reference-major: all instances for ref 0, then ref 1, ...
         """
-        import cudaq
 
-        pvec = self.get_biasing_vector()
-        n_samples, alloc, refs = self.get_sampling_allocation(t)
+        # Get Biasing vector
+        if self.amps is None or self.states is None:
+            raise ValueError("Wavefunction information not yet updated.")
+
+        flux = FrontierFlux(self.hamiltonian)
+
+        g = flux(self.states, self.amps)
+        pvec = frontier_bias_pvec(self.hamiltonian.coefficients, g, alpha=self.alpha, g_eps=self.g_eps)
+        
+        n_samples, alloc, refs = self.get_sampling_allocation(t, self.hamiltonian.coefficients)
         if self.verbose:
             print(
                 f"> At {t=:.2f} with target error {self.eps_evolution=}, need to sample "
@@ -189,9 +175,14 @@ class IterativeQSCI:
             mode = "async (sample_async)" if async_dispatch else "sync (sample)"
             print(f"> CUDA-Q sampling via {mode} on target '{target.name}'")
 
+
+        self.encoding = fr.JordanWigner(self.num_qubits)
+        qham = self.encoding.encode(self.hamiltonian)
+
+
         per_ref_kernels = build_qdrift_kernels_per_ref(
-            self.paulistrings,
-            self.coeffs,
+            [*qham.keys()],
+            [*qham.values()],
             self.num_qubits,
             reference_dets=refs,
             allocation=alloc,
@@ -286,6 +277,7 @@ class IterativeQSCI:
             dispatch_mode=dispatch_mode,
         )
         measurements_pooled, population_avg_per_ref = process_samples_per_ref(
+            self.encoding,
             samples_per_ref,
             shots=shots,
         )
@@ -324,9 +316,9 @@ class IterativeQSCI:
                 f"to {self.temp_dir / f'measurement_data_{self._itcount}.npz'}"
             )
 
-    def extract_new_configurations(self) -> np.ndarray[bool]:
+    def extract_new_configurations(self) -> NDArray[np.bool]:
         """
-        Extract new configurations from measurements, including .
+        Extract new configurations from fock state measurements.
         """
         meas_data = np.load(self.temp_dir / f"measurement_data_{self._itcount}.npz")
 
@@ -335,9 +327,6 @@ class IterativeQSCI:
         for idx in range(meas_data["n_refs"]):
             measurements = meas_data[f"measurements_{idx}"]
             populations = meas_data[f"populations_{idx}"]
-            # Fermionic decoding. For populations need to ensure spin ordering is also canonical.
-            measurements_decoded = self.fermionic_decoder(measurements)
-            populations_decoded = self.fermionic_decoder(populations)
             # identify any measurements that are already valid configs:
             # in_sector = itsolver.solver.filter_configurations(measurements_decoded)
             # NOTE: no need to filter as the recovery scheme should already capture those configs
@@ -345,9 +334,9 @@ class IterativeQSCI:
             #       additional configs were recovered beyond those already in the sector.
             # recover any near-miss bitstrings using the populations to rebias:
             recovered = recover_particle_number(
-                measurements_decoded,
+                measurements,
                 self.nelec,
-                populations_decoded,
+                populations,
                 max_hamming=self.max_hamming,
                 greedy=True,
             )
@@ -355,7 +344,7 @@ class IterativeQSCI:
             # Population-biased expansion
             confs_to_expand = self.states[self.amps > self.eps_screen]
             orbital_bias = qubit_population_bias(
-                populations_decoded, bias=self.pop_bias
+                populations, bias=self.pop_bias
             )
             proposals = propose_configurations(
                 self.h1_mo,
@@ -375,7 +364,7 @@ class IterativeQSCI:
         new_configs = np.unique(new_configs, axis=0)
         return new_configs
 
-    def solve_expanded_subspace(self, new_configs: np.ndarray[bool]) -> None:
+    def solve_expanded_subspace(self, new_configs: NDArray[np.bool]) -> None:
         """
         Solve the configuration interaction problem for a given subspace.
         """
@@ -405,7 +394,7 @@ class IterativeQSCI:
 
     def run(
         self,
-        ref_init: np.ndarray[bool],
+        ref_init: NDArray[np.bool],
         maxiter: int = 5,
         t_max: float = 1.0,
         conv_tol: float = 1e-5,
@@ -454,10 +443,7 @@ class IterativeQSCI:
             t += (t_max - (1 / maxiter)) / (maxiter - 1)
 
 
-# Utils below:
-
-
-def molecular_pauli_hamiltonian(h1, eri, ecore, norb):
+def molecular_pauli_hamiltonian(h1, eri, ecore, norb) -> fr.core.MajoranaSparse:
     """symmer PauliwordOp from MO integrals (interleaved spin-orbitals)."""
     eri_full = ao2mo.restore(1, np.asarray(eri), norb)
     n = 2 * norb
@@ -474,9 +460,10 @@ def molecular_pauli_hamiltonian(h1, eri, ecore, norb):
                     h2s[2 * p + 1, 2 * q + 1, 2 * r + 1, 2 * s + 1] = v
                     h2s[2 * p, 2 * q + 1, 2 * r + 1, 2 * s] = v
                     h2s[2 * p + 1, 2 * q, 2 * r, 2 * s + 1] = v
-    io = InteractionOperator(float(ecore), h1s, 0.5 * h2s)
-    qop = _jordan_wigner_interaction_op(io, n_qubits=n)
-    return PauliwordOp.from_openfermion(qop, n_qubits=n)
+
+    fham = fr.molecular_hamiltonian(h1s, 0.5*h2s, float(ecore))
+    mham = fham.to_majorana_sparse()
+    return mham
 
 
 def qubit_population_bias(p, noise=1e-4, bias=1.0):
@@ -497,7 +484,6 @@ def _cudaq_use_async_dispatch(use_async: bool | None = None) -> bool:
     """
     if use_async is not None:
         return bool(use_async)
-    import cudaq
 
     target = cudaq.get_target()
     return target.name == "iqm" or bool(target.is_remote())
@@ -510,7 +496,6 @@ def collect_job_samples(job_dir: Path, *, n_per_ref: np.ndarray, dispatch_mode: 
     files and blocks on ``.get()``. ``dispatch_mode="sync"`` loads precomputed
     counts from ``job_XXXX.npz`` written at submission time.
     """
-    import cudaq
 
     samples_per_ref = []
     flat_idx = 0
@@ -544,7 +529,7 @@ def collect_job_samples(job_dir: Path, *, n_per_ref: np.ndarray, dispatch_mode: 
     return samples_per_ref
 
 
-def process_samples_per_ref(samples_per_ref, *, shots: int):
+def process_samples_per_ref(encoding: fr.TernaryTree, samples_per_ref, *, shots: int):
     """Convert per-ref sample results into unique bitstrings and mean populations."""
     meas_per_ref, pops_avg_per_ref = [], []
     for samples in samples_per_ref:
@@ -561,6 +546,6 @@ def process_samples_per_ref(samples_per_ref, *, shots: int):
 
         meas = np.vstack(meas_gather)
         keep, _ = unique_boolean_rows(meas)
-        meas_per_ref.append(meas[keep])
+        meas_per_ref.append(encoding.decode(meas[keep]))
         pops_avg_per_ref.append(np.vstack(pops_gather).mean(axis=0))
     return meas_per_ref, pops_avg_per_ref

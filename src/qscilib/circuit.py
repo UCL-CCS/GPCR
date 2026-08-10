@@ -199,7 +199,7 @@ def allocate_instances(total: int, weights: NDArray) -> NDArray[np.int_]:
 # ══════════════════════════════════════════════════════════════════════════
 
 
-def qdrift_n_samples(coefficients: Sequence[float], t: float, eps: float) -> int:
+def qdrift_n_samples(coefficients: NDArray[np.floating | np.complexfloating], t: float, eps: float) -> int:
     """Number of qDRIFT samples for target diamond-norm error ``eps``.
 
     ``N = ceil(2 * lambda^2 * t^2 / eps)`` with ``lambda = ||coefficients||_1``.
