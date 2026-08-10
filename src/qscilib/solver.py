@@ -27,17 +27,9 @@ from typing import Callable
 import numpy as np
 from numpy.typing import NDArray
 
-from qscilib.circuit import (
-    FrontierFlux,
-    allocate_instances,
-    frontier_bias_pvec,
-    pauli_arrays,
-    qdrift_n_samples,
-    sample_configurations,
-)
+from .types import Wavefunction
 
 __all__ = [
-    "Wavefunction",
     "SCISolver",
     "TemplateSCISolver",
     "GuidedQSCIConfig",
@@ -45,34 +37,6 @@ __all__ = [
     "GuidedQSCIResult",
     "make_progress_printer",
 ]
-
-
-# ══════════════════════════════════════════════════════════════════════════
-# State description
-# ══════════════════════════════════════════════════════════════════════════
-
-
-@dataclass
-class Wavefunction:
-    """Current selected-CI ground state.
-
-    Attributes
-    ----------
-    state_matrix:
-        ``(M, Q)`` boolean occupations of the ``M`` determinants in the subspace
-        (column ``i`` = spin-orbital ``i`` occupied).
-    coeff_vec:
-        ``(M,)`` CI amplitudes for those determinants. Only ``|amp|^2`` is used
-        by the frontier scoring, so any global phase / sign convention is fine.
-    """
-
-    state_matrix: NDArray[np.bool_]
-    coeff_vec: NDArray
-
-
-# ══════════════════════════════════════════════════════════════════════════
-# Solver interface (the drop-in backend contract)
-# ══════════════════════════════════════════════════════════════════════════
 
 
 class SCISolver(ABC):
