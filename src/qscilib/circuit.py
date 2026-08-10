@@ -21,9 +21,10 @@ Hamiltonian an unbiased estimator of ``H`` for *any* inclusion vector ``pvec``,
 so the frontier bias reshapes *which determinants are reached* without biasing
 the underlying time evolution.
 """
+
 from __future__ import annotations
 
-from typing import Callable, Optional, Sequence
+from typing import Callable, Sequence
 
 import numpy as np
 from numpy.typing import NDArray
@@ -54,6 +55,7 @@ __all__ = [
 # the underlying bitstrings. A uint64 covers up to 64 qubits, which is all we
 # need here.
 
+
 def row_keys(bool_rows: NDArray[np.bool_], num_qubits: int) -> NDArray[np.uint64]:
     """Encode each ``(Q,)`` boolean row as a ``uint64`` bitmask key.
 
@@ -67,7 +69,9 @@ def row_keys(bool_rows: NDArray[np.bool_], num_qubits: int) -> NDArray[np.uint64
     return (br.astype(np.uint64) * powers).sum(axis=1)
 
 
-def unique_boolean_rows(bool_array: NDArray[np.bool_]) -> tuple[NDArray[np.int_], NDArray[np.int_]]:
+def unique_boolean_rows(
+    bool_array: NDArray[np.bool_],
+) -> tuple[NDArray[np.int_], NDArray[np.int_]]:
     """Deduplicate boolean rows.
 
     Returns ``(first_indices, inverse)`` where ``bool_array[first_indices]`` is
@@ -133,7 +137,9 @@ def pauli_arrays(
     X = np.asarray(hamiltonian.X_block, dtype=bool)
     Z = np.asarray(hamiltonian.Z_block, dtype=bool)
     coeffs = np.asarray(hamiltonian.coeff_vec)
-    coeffs = coeffs.real.astype(float) if np.iscomplexobj(coeffs) else coeffs.astype(float)
+    coeffs = (
+        coeffs.real.astype(float) if np.iscomplexobj(coeffs) else coeffs.astype(float)
+    )
     num_qubits = int(hamiltonian.n_qubits)
     strings = pauli_strings(hamiltonian)
 
@@ -150,6 +156,7 @@ def pauli_arrays(
 # ══════════════════════════════════════════════════════════════════════════
 # Frontier (wavefunction-guided) biasing
 # ══════════════════════════════════════════════════════════════════════════
+
 
 class FrontierFlux:
     """Precomputed evaluator of the per-term frontier flux ``g_l``.
@@ -178,7 +185,9 @@ class FrontierFlux:
         Row-chunking budget (peak temporary elements) bounding memory use.
     """
 
-    def __init__(self, x_block: NDArray[np.bool_], num_qubits: int, mem_elems: int = 4_000_000):
+    def __init__(
+        self, x_block: NDArray[np.bool_], num_qubits: int, mem_elems: int = 4_000_000
+    ):
         keys = row_keys(x_block, num_qubits)
         self._uniq_keys, self._inv = np.unique(keys, return_inverse=True)
         self._n_uniq = len(self._uniq_keys)
@@ -189,7 +198,9 @@ class FrontierFlux:
     def n_unique_patterns(self) -> int:
         return self._n_uniq
 
-    def __call__(self, state_matrix: NDArray[np.bool_], coeff_vec: NDArray) -> NDArray[np.floating]:
+    def __call__(
+        self, state_matrix: NDArray[np.bool_], coeff_vec: NDArray
+    ) -> NDArray[np.floating]:
         """Return ``g`` of shape ``(L,)`` for the current SCI wavefunction.
 
         ``state_matrix`` is ``(M, Q)`` boolean determinant occupations and
@@ -205,11 +216,13 @@ class FrontierFlux:
         f = np.zeros(self._n_uniq)  # in-subspace weight per unique pattern
         block = max(1, self.mem_elems // max(1, M))
         for a in range(0, M, block):
-            kk = Sk[a:a + block]
-            wk = w[a:a + block]
+            kk = Sk[a : a + block]
+            wk = w[a : a + block]
             b = kk.shape[0]
             diff_keys = (kk[:, None] ^ Sk[None, :]).reshape(b * M)
-            pos = np.minimum(np.searchsorted(self._uniq_keys, diff_keys), self._n_uniq - 1)
+            pos = np.minimum(
+                np.searchsorted(self._uniq_keys, diff_keys), self._n_uniq - 1
+            )
             match = self._uniq_keys[pos] == diff_keys
             np.add.at(f, pos[match], np.repeat(wk, M)[match])
 
@@ -264,13 +277,14 @@ def allocate_instances(total: int, weights: NDArray) -> NDArray[np.int_]:
 # SparSto / qDRIFT sampling and CUDA-Q circuit construction
 # ══════════════════════════════════════════════════════════════════════════
 
+
 def qdrift_n_samples(coefficients: Sequence[float], t: float, eps: float) -> int:
     """Number of qDRIFT samples for target diamond-norm error ``eps``.
 
     ``N = ceil(2 * lambda^2 * t^2 / eps)`` with ``lambda = ||coefficients||_1``.
     """
     l1 = float(np.linalg.norm(np.asarray(coefficients), ord=1))
-    return max(1, int(np.ceil(2 * l1 ** 2 * t ** 2 / eps)))
+    return max(1, int(np.ceil(2 * l1**2 * t**2 / eps)))
 
 
 def sparsified_sampling(
@@ -371,8 +385,8 @@ def get_qdrift_kernel_instance_generator(
     coefficients: Sequence[float],
     pvec: Sequence[float],
     t: float,
-    eps: Optional[float] = None,
-    n_samples: Optional[int] = None,
+    eps: float | None = None,
+    n_samples: int | None = None,
 ) -> Callable[[], object]:
     """Return a 0-arg callable that builds a fresh SparSto/qDRIFT kernel per call.
 
@@ -412,7 +426,7 @@ def sample_configurations(
     *,
     n_samples: int,
     shots: int,
-    filter_fn: Optional[Callable[[NDArray[np.bool_]], NDArray[np.bool_]]] = None,
+    filter_fn: Callable[[NDArray[np.bool_]], NDArray[np.bool_]] | None = None,
 ) -> NDArray[np.bool_]:
     """Compile, execute and pool guided circuits for one QSCI iteration.
 

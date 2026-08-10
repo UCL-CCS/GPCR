@@ -17,11 +17,12 @@ No concrete diagonalisation backend is bundled: subclass :class:`SCISolver`
 (e.g. wrapping an exact/Davidson diagonaliser over the selected subspace) and
 pass an instance to :func:`guided_qsci`.
 """
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Callable, Optional
+from typing import Callable
 
 import numpy as np
 from numpy.typing import NDArray
@@ -51,6 +52,7 @@ __all__ = [
 # State description
 # ══════════════════════════════════════════════════════════════════════════
 
+
 @dataclass
 class Wavefunction:
     """Current selected-CI ground state.
@@ -72,6 +74,7 @@ class Wavefunction:
 # ══════════════════════════════════════════════════════════════════════════
 # Solver interface (the drop-in backend contract)
 # ══════════════════════════════════════════════════════════════════════════
+
 
 class SCISolver(ABC):
     """Abstract selected-CI backend.
@@ -101,11 +104,10 @@ class SCISolver(ABC):
 
         Determinants already present should be ignored (no duplicates).
         """
-        
+
     @abstractmethod
     def truncate(self, threshold: float) -> None:
-        """Truncate the subspace to the largest ``m`` determinants with coefficients greater than ``threshold``.
-        """
+        """Truncate the subspace to the largest ``m`` determinants with coefficients greater than ``threshold``."""
 
     @abstractmethod
     def wavefunction(self) -> Wavefunction:
@@ -128,7 +130,9 @@ class SCISolver(ABC):
         Used as the default starting single-determinant subspace.
         """
 
-    def filter_configurations(self, configurations: NDArray[np.bool_]) -> NDArray[np.bool_]:
+    def filter_configurations(
+        self, configurations: NDArray[np.bool_]
+    ) -> NDArray[np.bool_]:
         """Project raw measured bitstrings onto the physical sector.
 
         Override to enforce e.g. particle-number / spin symmetry, discarding
@@ -158,8 +162,8 @@ class TemplateSCISolver(SCISolver):
         # Retain the Hamiltonian (e.g. a symmer PauliwordOp, or the underlying
         # second-quantised integrals) so <D_i|H|D_j> can be built.
         self.hamiltonian = hamiltonian
-        self._configs: Optional[NDArray[np.bool_]] = None
-        self._coeffs: Optional[NDArray] = None
+        self._configs: NDArray[np.bool_] | None = None
+        self._coeffs: NDArray | None = None
         self._energy: float = float("nan")
 
     def reset(self, configurations: NDArray[np.bool_]) -> None:
@@ -171,7 +175,7 @@ class TemplateSCISolver(SCISolver):
         raise NotImplementedError(
             "append new (deduplicated) determinants, rebuild H and re-diagonalise"
         )
-        
+
     def truncate(self, threshold: float) -> None:
         raise NotImplementedError(
             "truncate the subspace to determinants with coefficient magnitudes greater than `threshold`"
@@ -200,6 +204,7 @@ class TemplateSCISolver(SCISolver):
 # Guided-QSCI driver
 # ══════════════════════════════════════════════════════════════════════════
 
+
 @dataclass
 class GuidedQSCIConfig:
     """Calibration for :func:`guided_qsci`.
@@ -207,16 +212,18 @@ class GuidedQSCIConfig:
     Defaults are the benchmarked optimum for hard, multireference systems.
     """
 
-    alpha: float = 1.0            # frontier-bias exponent (0 => standard qDRIFT)
-    n_refs: int = 3               # cheap single-determinant references per step
-    alloc_power: float = 0.5      # instance split ~ |c_D|^alloc_power (flatter => more exploration)
+    alpha: float = 1.0  # frontier-bias exponent (0 => standard qDRIFT)
+    n_refs: int = 3  # cheap single-determinant references per step
+    alloc_power: float = (
+        0.5  # instance split ~ |c_D|^alloc_power (flatter => more exploration)
+    )
     n_qdrift_instances: int = 50  # circuits pooled per step
-    shots: int = 4096             # measurement shots per circuit
-    eps: float = 0.1              # qDRIFT target error (sets samples per unit time^2)
-    g_eps: float = 1e-3           # frontier-bias floor
-    adaptive: bool = False        # ramp alpha when discovery stalls
-    seed: Optional[int] = 0       # numpy RNG seed (cudaq sampling RNG is separate)
-    mem_elems: int = 4_000_000    # frontier-flux memory-chunking budget
+    shots: int = 4096  # measurement shots per circuit
+    eps: float = 0.1  # qDRIFT target error (sets samples per unit time^2)
+    g_eps: float = 1e-3  # frontier-bias floor
+    adaptive: bool = False  # ramp alpha when discovery stalls
+    seed: int | None = 0  # numpy RNG seed (cudaq sampling RNG is separate)
+    mem_elems: int = 4_000_000  # frontier-flux memory-chunking budget
 
 
 @dataclass
@@ -231,7 +238,7 @@ class GuidedQSCIStep:
     n_configs: int
     added: int
     energy: float
-    reference_energy: Optional[float] = None
+    reference_energy: float | None = None
 
 
 @dataclass
@@ -240,12 +247,14 @@ class GuidedQSCIResult:
 
     n_configs: list[int] = field(default_factory=list)
     energies: list[float] = field(default_factory=list)
-    energy: float = float("nan")                 # final SCI energy
-    configs: Optional[NDArray[np.bool_]] = None  # final subspace determinants (M, Q)
-    wavefunction: Optional[Wavefunction] = None  # final ground state
+    energy: float = float("nan")  # final SCI energy
+    configs: NDArray[np.bool_] | None = None  # final subspace determinants (M, Q)
+    wavefunction: Wavefunction | None = None  # final ground state
 
 
-def make_progress_printer(reference_energy: Optional[float] = None) -> Callable[[GuidedQSCIStep], None]:
+def make_progress_printer(
+    reference_energy: float | None = None,
+) -> Callable[[GuidedQSCIStep], None]:
     """Return a simple ``callback`` that prints per-iteration convergence."""
 
     def _printer(step: GuidedQSCIStep) -> None:
@@ -254,7 +263,9 @@ def make_progress_printer(reference_energy: Optional[float] = None) -> Callable[
             f"a={step.alpha:.2f}  refs={step.n_refs}  "
             f"n_configs={step.n_configs:4d}  (+{step.added:2d})  e_sci={step.energy:.6f}"
         )
-        ref = reference_energy if reference_energy is not None else step.reference_energy
+        ref = (
+            reference_energy if reference_energy is not None else step.reference_energy
+        )
         if ref is not None:
             msg += f"  err={step.energy - ref:+.6f}"
         print(msg)
@@ -266,16 +277,16 @@ def guided_qsci(
     solver: SCISolver,
     hamiltonian,
     *,
-    config: Optional[GuidedQSCIConfig] = None,
+    config: GuidedQSCIConfig | None = None,
     n_iterations: int = 20,
     samples_per_step: int = 13,
     schedule: str = "short-iter",
-    times: Optional[NDArray] = None,
-    initial_ref: Optional[NDArray[np.bool_]] = None,
+    times: NDArray | None = None,
+    initial_ref: NDArray[np.bool_] | None = None,
     truncation_threshold: float = 1e-5,
-    reference_energy: Optional[float] = None,
+    reference_energy: float | None = None,
     normalise: bool = True,
-    callback: Optional[Callable[[GuidedQSCIStep], None]] = None,
+    callback: Callable[[GuidedQSCIStep], None] | None = None,
 ) -> GuidedQSCIResult:
     """Run wavefunction-guided QSCI.
 
@@ -342,7 +353,9 @@ def guided_qsci(
         elif schedule == "ramp":
             times = np.linspace(t_step / n_iterations, t_step, n_iterations)
         else:
-            raise ValueError(f"unknown schedule {schedule!r}; use 'short-iter' or 'ramp'")
+            raise ValueError(
+                f"unknown schedule {schedule!r}; use 'short-iter' or 'ramp'"
+            )
     times = np.asarray(times, dtype=float)
 
     # --- initial single-determinant reference subspace ---
@@ -395,15 +408,24 @@ def guided_qsci(
         result.energies.append(float(solver.energy))
 
         if callback is not None:
-            callback(GuidedQSCIStep(
-                iteration=it, t=float(t), n_samples=n_samples, alpha=cur_alpha,
-                n_refs=n_refs, n_configs=int(solver.n_configs), added=int(added),
-                energy=float(solver.energy), reference_energy=reference_energy,
-            ))
+            callback(
+                GuidedQSCIStep(
+                    iteration=it,
+                    t=float(t),
+                    n_samples=n_samples,
+                    alpha=cur_alpha,
+                    n_refs=n_refs,
+                    n_configs=int(solver.n_configs),
+                    added=int(added),
+                    energy=float(solver.energy),
+                    reference_energy=reference_energy,
+                )
+            )
 
         if cfg.adaptive:
             cur_alpha = (
-                min(cur_alpha + 0.5, 2.5) if added <= 1
+                min(cur_alpha + 0.5, 2.5)
+                if added <= 1
                 else max(float(cfg.alpha), cur_alpha - 0.25)
             )
 

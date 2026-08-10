@@ -226,7 +226,7 @@ echo "$GPS_GROUP $GPS_GROUP" | $GMX cluster -f "$XTC" -s "$TPR" -n _gps_region.n
     -sz cluster_size.xvg \
     -clid cluster_id.xvg \
     -dt 100 \
-   
+
 
 if [ -f "cluster_size.xvg" ]; then
     n_clusters=$(grep -v "^[@#]" cluster_size.xvg | wc -l)

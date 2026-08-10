@@ -23,6 +23,7 @@ spatial orbital ``p`` and bit ``2p + 1`` is its beta spin-orbital. The same
 convention is used by :meth:`DiceSolver.hartree_fock_configuration` and must be
 used by the Pauli Hamiltonian driving the sampling.
 """
+
 from __future__ import annotations
 
 import os
@@ -30,7 +31,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
-from typing import Optional, Sequence
+from typing import Sequence
 
 import numpy as np
 from numpy.typing import NDArray
@@ -56,7 +57,7 @@ class DiceNotFoundError(RuntimeError):
     """Raised when the Dice executable cannot be located."""
 
 
-def find_dice_executable(required: bool = True) -> Optional[str]:
+def find_dice_executable(required: bool = True) -> str | None:
     """Locate the Dice executable.
 
     Resolution order: ``$DICE_EXE`` -> ``shci_SHCIEXE`` in PySCF's config
@@ -123,9 +124,9 @@ class DiceSolver(SCISolver):
         norb: int,
         nelec: tuple[int, int],
         *,
-        dice_exe: Optional[str] = None,
-        mpi_prefix: Optional[str] = None,
-        workdir: Optional[str] = None,
+        dice_exe: str | None = None,
+        mpi_prefix: str | None = None,
+        workdir: str | None = None,
         davidson_tol: float = 1e-8,
         dE: float = 1e-10,
         maxiter: int = 20,
@@ -148,15 +149,17 @@ class DiceSolver(SCISolver):
         self.mpi_prefix = mpi_prefix
 
         self._own_workdir = workdir is None
-        self.workdir = os.path.abspath(workdir or tempfile.mkdtemp(prefix="qscilib_dice_"))
+        self.workdir = os.path.abspath(
+            workdir or tempfile.mkdtemp(prefix="qscilib_dice_")
+        )
         os.makedirs(self.workdir, exist_ok=True)
 
         self.davidson_tol = float(davidson_tol)
         self.dE = float(dE)
         self.maxiter = int(maxiter)
 
-        self._state_matrix: Optional[NDArray[np.bool_]] = None
-        self._coeff_vec: Optional[NDArray] = None
+        self._state_matrix: NDArray[np.bool_] | None = None
+        self._coeff_vec: NDArray | None = None
         self._energy: float = float("nan")
 
     # ------------------------------------------------------------------ #
@@ -171,10 +174,10 @@ class DiceSolver(SCISolver):
         nelec: tuple[int, int],
         ecore: float = 0.0,
         *,
-        orbsym: Optional[Sequence[int]] = None,
-        workdir: Optional[str] = None,
+        orbsym: Sequence[int] | None = None,
+        workdir: str | None = None,
         **kwargs,
-    ) -> "DiceSolver":
+    ) -> DiceSolver:
         """Build from active-space integrals by writing an FCIDUMP.
 
         ``h1`` is the ``(norb, norb)`` one-electron matrix and ``eri`` the
@@ -190,13 +193,19 @@ class DiceSolver(SCISolver):
         h2 = ao2mo.restore(8, np.asarray(eri), norb)
         ms = int(nelec[0]) - int(nelec[1])
         tools.fcidump.from_integrals(
-            fcidump, np.asarray(h1), h2, int(norb),
-            (int(nelec[0]), int(nelec[1])), nuc=float(ecore), ms=ms, orbsym=orbsym,
+            fcidump,
+            np.asarray(h1),
+            h2,
+            int(norb),
+            (int(nelec[0]), int(nelec[1])),
+            nuc=float(ecore),
+            ms=ms,
+            orbsym=orbsym,
         )
         return cls(fcidump, norb, nelec, workdir=workdir, **kwargs)
 
     @classmethod
-    def from_pyscf(cls, mf, ncas: int, nelecas, **kwargs) -> "DiceSolver":
+    def from_pyscf(cls, mf, ncas: int, nelecas, **kwargs) -> DiceSolver:
         """Build from a converged PySCF mean-field object and an active space.
 
         Uses ``mcscf.CASCI`` to extract the active-space integrals (no CASCI
@@ -220,7 +229,9 @@ class DiceSolver(SCISolver):
     def reset(self, configurations: NDArray[np.bool_]) -> None:
         configs = self._sanitise(configurations)
         if configs.shape[0] == 0:
-            raise ValueError("no valid configurations (correct electron count) supplied")
+            raise ValueError(
+                "no valid configurations (correct electron count) supplied"
+            )
         self._run(configs)
 
     def expand(self, configurations: NDArray[np.bool_]) -> None:
@@ -228,14 +239,20 @@ class DiceSolver(SCISolver):
         if self._state_matrix is None:
             merged = new
         else:
-            merged = np.vstack([self._state_matrix, new]) if new.shape[0] else self._state_matrix
+            merged = (
+                np.vstack([self._state_matrix, new])
+                if new.shape[0]
+                else self._state_matrix
+            )
         keep, _ = unique_boolean_rows(merged)
         self._run(merged[keep])
-        
+
     def truncate(self, threshold: float) -> None:
         keep = abs(self._coeff_vec) > threshold
         if not np.any(keep):
-            raise ValueError("no determinants with coefficient magnitudes greater than `threshold`")
+            raise ValueError(
+                "no determinants with coefficient magnitudes greater than `threshold`"
+            )
         self._state_matrix = self._state_matrix[keep]
         self._coeff_vec = self._coeff_vec[keep]
         self._run(self._state_matrix)
@@ -273,8 +290,15 @@ class DiceSolver(SCISolver):
         """
         seed = self._sanitise(configurations)
         if seed.shape[0] == 0:
-            raise ValueError("no valid reference configurations (correct electron count) supplied")
-        self._run(seed, epsilon1=float(epsilon1), maxiter=int(maxiter), max_write=int(max_write))
+            raise ValueError(
+                "no valid reference configurations (correct electron count) supplied"
+            )
+        self._run(
+            seed,
+            epsilon1=float(epsilon1),
+            maxiter=int(maxiter),
+            max_write=int(max_write),
+        )
         # Invalidate the (meaningless) diagonalisation from a selecting/modified run.
         self._energy = float("nan")
         proposed = self._state_matrix
@@ -284,15 +308,19 @@ class DiceSolver(SCISolver):
             return proposed
         seed_keys = set(row_keys(seed, self.n_spinorb).tolist())
         prop_keys = row_keys(proposed, self.n_spinorb)
-        mask = np.fromiter((int(k) not in seed_keys for k in prop_keys), dtype=bool, count=prop_keys.shape[0])
+        mask = np.fromiter(
+            (int(k) not in seed_keys for k in prop_keys),
+            dtype=bool,
+            count=prop_keys.shape[0],
+        )
         return proposed[mask]
 
     def heatbath(
         self,
         epsilon1: float,
         *,
-        initial: Optional[NDArray[np.bool_]] = None,
-        maxiter: Optional[int] = None,
+        initial: NDArray[np.bool_] | None = None,
+        maxiter: int | None = None,
     ) -> None:
         """Run a standard Dice heat-bath (HCI) variational calculation to convergence.
 
@@ -311,7 +339,9 @@ class DiceSolver(SCISolver):
             seed = np.atleast_2d(np.asarray(initial, dtype=bool))
         seed = self._sanitise(seed)
         if seed.shape[0] == 0:
-            raise ValueError("no valid initial configuration (correct electron count) supplied")
+            raise ValueError(
+                "no valid initial configuration (correct electron count) supplied"
+            )
         self._run(
             seed,
             epsilon1=float(epsilon1),
@@ -323,7 +353,7 @@ class DiceSolver(SCISolver):
         self,
         epsilon1: float,
         *,
-        initial: Optional[NDArray[np.bool_]] = None,
+        initial: NDArray[np.bool_] | None = None,
         max_rounds: int = 100,
     ) -> tuple[list[int], list[float]]:
         """HCI at fixed ``epsilon1``, recording ``(n_configs, energy)`` each round.
@@ -377,11 +407,13 @@ class DiceSolver(SCISolver):
 
     def hartree_fock_configuration(self) -> NDArray[np.bool_]:
         hf = np.zeros(self.n_spinorb, dtype=bool)
-        hf[[2 * p for p in range(self.nelec[0])]] = True        # alpha
-        hf[[2 * p + 1 for p in range(self.nelec[1])]] = True    # beta
+        hf[[2 * p for p in range(self.nelec[0])]] = True  # alpha
+        hf[[2 * p + 1 for p in range(self.nelec[1])]] = True  # beta
         return hf
 
-    def filter_configurations(self, configurations: NDArray[np.bool_]) -> NDArray[np.bool_]:
+    def filter_configurations(
+        self, configurations: NDArray[np.bool_]
+    ) -> NDArray[np.bool_]:
         """Keep only determinants in the target ``(n_alpha, n_beta)`` sector."""
         bits = np.atleast_2d(np.asarray(configurations, dtype=bool))
         if bits.shape[1] != self.n_spinorb:
@@ -422,8 +454,8 @@ class DiceSolver(SCISolver):
         state_matrix: NDArray[np.bool_],
         *,
         epsilon1: float = _NO_SELECTION_EPSILON,
-        maxiter: Optional[int] = None,
-        max_write: Optional[int] = None,
+        maxiter: int | None = None,
+        max_write: int | None = None,
     ) -> str:
         """Write a Dice input file.
 
@@ -469,10 +501,15 @@ class DiceSolver(SCISolver):
             if os.path.exists(p):
                 os.remove(p)
 
-        cmd = (self.mpi_prefix.split() if self.mpi_prefix else []) + [self.dice_exe, input_path]
+        cmd = (self.mpi_prefix.split() if self.mpi_prefix else []) + [
+            self.dice_exe,
+            input_path,
+        ]
         out_path = os.path.join(self.workdir, "output.dat")
         with open(out_path, "w") as out:
-            proc = subprocess.run(cmd, cwd=self.workdir, stdout=out, stderr=subprocess.STDOUT)
+            proc = subprocess.run(
+                cmd, cwd=self.workdir, stdout=out, stderr=subprocess.STDOUT
+            )
         if proc.returncode != 0:
             tail = ""
             try:

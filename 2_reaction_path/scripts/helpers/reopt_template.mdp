@@ -5,8 +5,8 @@
 ; Purpose: Re-optimize minima (R, T1) from PES scan at higher level
 ;
 ; Paper reference (Seufert et al.):
-;   "geometry optimization with the B3-LYP functional and the Weigend and 
-;    Ahlrichs def2-SVP basis set followed by geometry optimization with 
+;   "geometry optimization with the B3-LYP functional and the Weigend and
+;    Ahlrichs def2-SVP basis set followed by geometry optimization with
 ;    def2-TZVP basis set"
 
 ; ============================================================================

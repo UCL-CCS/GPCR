@@ -3,7 +3,7 @@ import logging
 import os
 import argparse
 import numpy as np
-from pyscf import gto, scf, dft, qmmm, lo
+from pyscf import gto, scf, qmmm, lo
 
 
 max_memory = 190_000  # memory in Mb
@@ -14,16 +14,15 @@ cheap_xc = "B3LYP"
 basis_set = "def2svp"
 
 parser = argparse.ArgumentParser()
-parser.add_argument("-i","--index", type=int,
-                    help="get mol idx")
+parser.add_argument("-i", "--index", type=int, help="get mol idx")
 args = parser.parse_args()
-arr_idx = int(args.index) 
+arr_idx = int(args.index)
 
 cwd = os.getcwd()
 geom_dir = os.path.join(cwd, "optimized_RtoP_NEB")
 
 xyz_files = sorted([xyz for xyz in os.listdir(geom_dir) if xyz.endswith(".xyz")])
-xyz_file  = xyz_files[arr_idx]
+xyz_file = xyz_files[arr_idx]
 subname = xyz_file.split("_")[0]
 
 xyz_path = os.path.join(geom_dir, xyz_file)
@@ -42,23 +41,21 @@ logging.basicConfig(
 logging.getLogger().addHandler(logging.StreamHandler())
 
 ### use E environment!
-json_env_path = os.path.join(geom_dir, f"E_free.json")
-npz_env_path  = os.path.join(geom_dir, f"E_free.npz")
-with open(json_env_path, "r") as infile:
+json_env_path = os.path.join(geom_dir, "E_free.json")
+npz_env_path = os.path.join(geom_dir, "E_free.npz")
+with open(json_env_path) as infile:
     json_data = json.load(infile)
 numpy_data = np.load(npz_env_path)
 
-mm_charges_e = numpy_data['mm_charges_e']
-mm_coords_angstrom = numpy_data['mm_coords_angstrom']
+mm_charges_e = numpy_data["mm_charges_e"]
+mm_coords_angstrom = numpy_data["mm_coords_angstrom"]
 
 
 xyz_path = os.path.join(geom_dir, xyz_file)
 assert os.path.isfile(xyz_path)
-mol  = gto.M(atom=xyz_path, 
-                max_memory=max_memory,
-                basis=basis_set,
-                charge=-1,
-                spin=0).build()
+mol = gto.M(
+    atom=xyz_path, max_memory=max_memory, basis=basis_set, charge=-1, spin=0
+).build()
 
 
 ## legacy from geometry optimization (useful for reference)
@@ -74,12 +71,8 @@ mol  = gto.M(atom=xyz_path,
 # frozen_atoms = np.setdiff1d(all_idxs, active_atoms)
 
 
-
-mf = scf.RKS(mol, cheap_xc) #.to_gpu() # no denisty fitting!
-mf = qmmm.mm_charge(mf,
-                   mm_coords_angstrom, 
-                   mm_charges_e, 
-                   unit="A")
+mf = scf.RKS(mol, cheap_xc)  # .to_gpu() # no denisty fitting!
+mf = qmmm.mm_charge(mf, mm_coords_angstrom, mm_charges_e, unit="A")
 
 logging.info(f"nao: {mf.mol.nao:>10}")
 logging.info(f"xc: {mf.xc:>10}")
@@ -91,9 +84,9 @@ logging.info(mf.mol.spin)
 
 
 ## run SCF
-mf.chkfile     = os.path.join(OUTPUT_DIR, f"{subname}_RKS.chk")
-mf.max_cycle   = 500
-mf.verbose     = 1
+mf.chkfile = os.path.join(OUTPUT_DIR, f"{subname}_RKS.chk")
+mf.max_cycle = 500
+mf.verbose = 1
 mf.kernel()
 
 logging.info("SCF converged:", mf.converged)
@@ -101,21 +94,23 @@ max_stab_iter = 5
 stab_iter = 0
 new_C, _, internal_stab, _ = mf.stability(internal=True, return_status=True)
 while not (mf.converged and internal_stab):
-    if stab_iter>max_stab_iter:
+    if stab_iter > max_stab_iter:
         break
     else:
         dm_new = mf.make_rdm1(new_C, mf.mo_occ)
         new_C, _, internal_stab, _ = mf.stability(internal=True, return_status=True)
-        stab_iter+=1
+        stab_iter += 1
 
-logging.info("SCF converged, internal stability, iter:", mf.converged, internal_stab, stab_iter)
+logging.info(
+    "SCF converged, internal stability, iter:", mf.converged, internal_stab, stab_iter
+)
 mf.dump_chk(os.path.join(OUTPUT_DIR, f"{subname}_RKS_stability.chk"))
 
 ## localize the orbitals
 S = mf.get_ovlp()
 
-C_can_occ = mf.mo_coeff[:, mf.mo_occ>0]
-C_can_vir = mf.mo_coeff[:, mf.mo_occ==0]
+C_can_occ = mf.mo_coeff[:, mf.mo_occ > 0]
+C_can_vir = mf.mo_coeff[:, mf.mo_occ == 0]
 
 pipmez_occ = lo.PipekMezey(mf.mol, C_can_occ)
 C_loc_occ = pipmez_occ.kernel()

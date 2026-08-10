@@ -7,17 +7,17 @@ Change, add and delete sections as appropriate.
 ```
 
 # Context
-- [ ] *What* change are we making. 
+- [ ] *What* change are we making.
 - [ ] *How* they were implemented.
 - [ ] *Why* this way was chosen.
 
 Example:
 > This PR relates to component A of the workflow, possibly an '#issue' we used to discuss it.
-> 
+>
 > The important changes are:
 > - introduction of `function` for running component A
 > - addition of dependency `package` for doing a certain thing
->  
+>
 > I chose to implement it this way because of _good reasons_. Alternatives would be _other method_ but given *downside* i chose not to do that.
 
 
@@ -34,7 +34,7 @@ Example:
 > - Run `previous step`
 > - Have `input` file ready
 > - etc...
-> 
+>
 > Outputs are saved to `data/location/`
 
 ### Tests & Validation
@@ -43,5 +43,5 @@ Example:
 
 Example:
 > Added `testfile.py`/`testscrpt.sh` which can be run with pytest/bash.
-> 
+>
 > All tests pass on a clean build.

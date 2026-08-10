@@ -5,4 +5,3 @@
 2. `2-wf-in-dft.py` is then used to do WF-in-DFT and generate the required integrals to build the embedded Hamiltonian
     - this requires the python package [nbed](https://github.com/UCL-CCS/Nbed)
 3. `3-H-gen.py` builds the naive JW encoded Hamiltonian
-

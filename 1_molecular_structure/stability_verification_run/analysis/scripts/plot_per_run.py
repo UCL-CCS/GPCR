@@ -11,7 +11,8 @@ import os
 import glob
 import numpy as np
 import matplotlib
-matplotlib.use('Agg')
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 
@@ -23,11 +24,11 @@ def load_xvg(path):
 
 def plot_overview(run_dir, output_dir):
     panels = [
-        ("basic/rmsd.xvg",              "RMSD (nm)",          "RMSD"),
-        ("nh_distance/nh_dist.xvg",     "N-H distance (nm)",  "ND1–HG1 Distance"),
-        ("basic/energy.xvg",            "Potential (kJ/mol)", "Potential Energy"),
-        ("basic/temperature.xvg",       "Temperature (K)",    "Temperature"),
-        ("basic/pressure.xvg",          "Pressure (bar)",     "Pressure"),
+        ("basic/rmsd.xvg", "RMSD (nm)", "RMSD"),
+        ("nh_distance/nh_dist.xvg", "N-H distance (nm)", "ND1–HG1 Distance"),
+        ("basic/energy.xvg", "Potential (kJ/mol)", "Potential Energy"),
+        ("basic/temperature.xvg", "Temperature (K)", "Temperature"),
+        ("basic/pressure.xvg", "Pressure (bar)", "Pressure"),
     ]
 
     available = []
@@ -40,7 +41,9 @@ def plot_overview(run_dir, output_dir):
         print("  No data found for overview plot")
         return
 
-    fig, axs = plt.subplots(len(available), 1, figsize=(10, 2.5 * len(available)), sharex=True)
+    fig, axs = plt.subplots(
+        len(available), 1, figsize=(10, 2.5 * len(available)), sharex=True
+    )
     if len(available) == 1:
         axs = [axs]
 
@@ -48,14 +51,14 @@ def plot_overview(run_dir, output_dir):
         t_ns = data[:, 0] / 1000.0
         ax.plot(t_ns, data[:, 1], lw=0.5, alpha=0.8)
         ax.set_ylabel(ylabel, fontsize=9)
-        ax.set_title(title, fontsize=10, loc='left')
+        ax.set_title(title, fontsize=10, loc="left")
         ax.tick_params(labelsize=8)
 
     axs[-1].set_xlabel("Time (ns)")
     plt.tight_layout()
     plt.savefig(os.path.join(output_dir, "overview.png"), dpi=150)
     plt.close()
-    print(f"  Saved: overview.png")
+    print("  Saved: overview.png")
 
 
 def plot_nh_distance(run_dir, output_dir):
@@ -69,8 +72,14 @@ def plot_nh_distance(run_dir, output_dir):
 
     fig, ax = plt.subplots(figsize=(8, 4))
     ax.plot(t_ns, dist_A, lw=0.5, alpha=0.8, label="ND1–HG1")
-    ax.scatter(t_ns[imin], dist_A[imin], color="red", zorder=5, s=40,
-               label=f"Min: {dist_A[imin]:.2f} Å at {t_ns[imin]:.1f} ns")
+    ax.scatter(
+        t_ns[imin],
+        dist_A[imin],
+        color="red",
+        zorder=5,
+        s=40,
+        label=f"Min: {dist_A[imin]:.2f} Å at {t_ns[imin]:.1f} ns",
+    )
     ax.set_xlabel("Time (ns)")
     ax.set_ylabel("N–H distance (Å)")
     ax.set_title("ND1–HG1 Distance")
@@ -78,7 +87,7 @@ def plot_nh_distance(run_dir, output_dir):
     plt.tight_layout()
     plt.savefig(os.path.join(output_dir, "nh_distance.png"), dpi=150)
     plt.close()
-    print(f"  Saved: nh_distance.png")
+    print("  Saved: nh_distance.png")
 
 
 def plot_water_rdf(run_dir, output_dir):
@@ -100,16 +109,21 @@ def plot_water_rdf(run_dir, output_dir):
         if rdf is not None:
             axs[i, 0].plot(rdf[:, 0] * 10, rdf[:, 1], lw=1)
             axs[i, 0].set_ylabel(f"g(r) — {name}", fontsize=8)
-            axs[i, 0].axvline(3.5, color='gray', ls='--', lw=0.5)
+            axs[i, 0].axvline(3.5, color="gray", ls="--", lw=0.5)
         if cn is not None:
-            axs[i, 1].plot(cn[:, 0] * 10, cn[:, 1], lw=1, color='C1')
+            axs[i, 1].plot(cn[:, 0] * 10, cn[:, 1], lw=1, color="C1")
             axs[i, 1].set_ylabel(f"CN — {name}", fontsize=8)
-            axs[i, 1].axvline(3.5, color='gray', ls='--', lw=0.5)
+            axs[i, 1].axvline(3.5, color="gray", ls="--", lw=0.5)
             idx35 = np.searchsorted(cn[:, 0], 0.35)
             if idx35 < len(cn):
-                axs[i, 1].scatter(3.5, cn[idx35, 1], color='red', s=20, zorder=5)
-                axs[i, 1].annotate(f"{cn[idx35, 1]:.2f}", (3.5, cn[idx35, 1]),
-                                   fontsize=7, xytext=(5, 5), textcoords='offset points')
+                axs[i, 1].scatter(3.5, cn[idx35, 1], color="red", s=20, zorder=5)
+                axs[i, 1].annotate(
+                    f"{cn[idx35, 1]:.2f}",
+                    (3.5, cn[idx35, 1]),
+                    fontsize=7,
+                    xytext=(5, 5),
+                    textcoords="offset points",
+                )
 
     axs[-1, 0].set_xlabel("r (Å)")
     axs[-1, 1].set_xlabel("r (Å)")
@@ -117,7 +131,7 @@ def plot_water_rdf(run_dir, output_dir):
     plt.tight_layout()
     plt.savefig(os.path.join(output_dir, "water_rdf.png"), dpi=150)
     plt.close()
-    print(f"  Saved: water_rdf.png")
+    print("  Saved: water_rdf.png")
 
 
 def plot_water_bridges(run_dir, output_dir):
@@ -142,7 +156,7 @@ def plot_water_bridges(run_dir, output_dir):
     plt.tight_layout()
     plt.savefig(os.path.join(output_dir, "water_bridges.png"), dpi=150)
     plt.close()
-    print(f"  Saved: water_bridges.png")
+    print("  Saved: water_bridges.png")
 
 
 def plot_water_coordination(run_dir, output_dir):
@@ -158,8 +172,9 @@ def plot_water_coordination(run_dir, output_dir):
         if data is not None:
             t_ns = data[:, 0] / 1000.0
             avg = data[:, 1].mean()
-            ax.plot(t_ns, data[:, 1], lw=0.5, alpha=0.7,
-                    label=f"{name} (avg={avg:.2f})")
+            ax.plot(
+                t_ns, data[:, 1], lw=0.5, alpha=0.7, label=f"{name} (avg={avg:.2f})"
+            )
 
     ax.set_xlabel("Time (ns)")
     ax.set_ylabel("# waters within 3.5 Å")
@@ -168,7 +183,7 @@ def plot_water_coordination(run_dir, output_dir):
     plt.tight_layout()
     plt.savefig(os.path.join(output_dir, "water_coordination_timeseries.png"), dpi=150)
     plt.close()
-    print(f"  Saved: water_coordination_timeseries.png")
+    print("  Saved: water_coordination_timeseries.png")
 
 
 def main():

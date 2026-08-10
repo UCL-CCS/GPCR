@@ -7,9 +7,9 @@ This realises the Eq. 8 screening metric of Weaving et al.,
     d(Phi_k -> Phi_l) = |H_kl| * P(Phi_l),
 
 """
+
 from __future__ import annotations
 
-from typing import Optional
 
 import numpy as np
 from numpy.typing import NDArray
@@ -32,7 +32,7 @@ def recover_particle_number(
     *,
     max_hamming: int = 2,
     greedy: bool = True,
-    rng: Optional[np.random.Generator] = None,
+    rng: np.random.Generator | None = None,
 ) -> NDArray[np.bool_]:
     """Recover determinants that miss the target particle sector by a few flips.
 
@@ -122,10 +122,7 @@ def recover_particle_number(
                 choose = rng.choice(cand, size=n_flip, replace=False, p=weight)
             fixed[choose] = ~fixed[choose]
         else:
-            if (
-                int(fixed[alpha].sum()) == na_t
-                and int(fixed[beta].sum()) == nb_t
-            ):
+            if int(fixed[alpha].sum()) == na_t and int(fixed[beta].sum()) == nb_t:
                 out.append(fixed)
 
     if not out:
@@ -135,7 +132,9 @@ def recover_particle_number(
     return arr[keep]
 
 
-def spin_to_spatial_populations(populations: NDArray, norb: int) -> NDArray[np.floating]:
+def spin_to_spatial_populations(
+    populations: NDArray, norb: int
+) -> NDArray[np.floating]:
     """Reduce a per-spin-orbital population vector to per-spatial-orbital.
 
     Accepts either a length-``norb`` (already spatial) or length-``2 * norb``
@@ -226,7 +225,7 @@ def propose_configurations(
     epsilon1: float = 1e-4,
     mode: str = "product",
     maxiter: int = 1,
-    workdir: Optional[str] = None,
+    workdir: str | None = None,
     return_new_only: bool = True,
     **dice_kwargs,
 ) -> NDArray[np.bool_]:

@@ -90,11 +90,11 @@ gmx_mpi_d mdrun \
 if [ -f pes.gro ]; then
     # Extract final energy
     ENERGY=$(grep "Potential Energy" pes.log | tail -1 | awk '{print $4}')
-    
+
     echo ""
     echo "STATUS: COMPLETED"
     echo "ENERGY: $ENERGY kJ/mol"
-    
+
     # Write status file
     echo "STATUS: COMPLETED" > status.txt
     echo "ENERGY: $ENERGY" >> status.txt

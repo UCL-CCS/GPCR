@@ -267,7 +267,7 @@ cat > "$OUTPUT_DIR/cp2k_b3lyp_template.inp" << 'CP2K_EOF'
       &PROGRAM_RUN_INFO  LOW
       &END PROGRAM_RUN_INFO
     &END PRINT
-    
+
     __QM_KIND_SECTIONS__
 
     __LINK_SECTIONS__
@@ -301,26 +301,26 @@ cat > "$OUTPUT_DIR/cp2k_b3lyp_template.inp" << 'CP2K_EOF'
          &END
       &END GENERATE
     &END TOPOLOGY
-    &KIND H  
-      ELEMENT H  
+    &KIND H
+      ELEMENT H
       BASIS_SET DZVP-MOLOPT-GTH
       BASIS_SET AUX_FIT cFIT3
       POTENTIAL GTH-PBE
     &END KIND
-    &KIND C  
-      ELEMENT C  
+    &KIND C
+      ELEMENT C
       BASIS_SET DZVP-MOLOPT-GTH
       BASIS_SET AUX_FIT cFIT3
       POTENTIAL GTH-PBE
     &END KIND
-    &KIND N  
-      ELEMENT N  
+    &KIND N
+      ELEMENT N
       BASIS_SET DZVP-MOLOPT-GTH
       BASIS_SET AUX_FIT cFIT3
       POTENTIAL GTH-PBE
     &END KIND
-    &KIND O  
-      ELEMENT O  
+    &KIND O
+      ELEMENT O
       BASIS_SET DZVP-MOLOPT-GTH
       BASIS_SET AUX_FIT cFIT3
       POTENTIAL GTH-PBE

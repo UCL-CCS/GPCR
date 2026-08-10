@@ -22,6 +22,7 @@ Usage:
       --output-dir /path/to/output \\
       --mode both
 """
+
 import argparse
 import json
 import os
@@ -29,15 +30,14 @@ import sys
 import time
 
 import h5py
-import numpy as np
 
 # scripts/helpers/ holds the shared qdrift library (was _08_utils.py).
 import sys as _sys
 from pathlib import Path as _Path
+
 _H = _Path(__file__).resolve().parent.parent / "scripts" / "helpers"
 if str(_H) not in _sys.path:
     _sys.path.insert(0, str(_H))
-
 
 
 def prepare_naive(h5_path, h_std_path, h_emb_path, output_dir):
@@ -50,22 +50,22 @@ def prepare_naive(h5_path, h_std_path, h_emb_path, output_dir):
     hf_bitstring = "".join(str(b) for b in hf_state)
 
     # Load standard Pauli Hamiltonian (for QSCI diagonalization)
-    with open(h_std_path, "r") as f:
+    with open(h_std_path) as f:
         h_std_dict = json.load(f)
 
     # Load embedded Pauli Hamiltonian (for qDRIFT sampling)
     if h_emb_path and os.path.exists(h_emb_path):
-        with open(h_emb_path, "r") as f:
+        with open(h_emb_path) as f:
             h_emb_dict = json.load(f)
         print(f"    H_emb: {len(h_emb_dict)} terms (for sampling)")
     else:
-        print(f"    WARNING: H_emb.json not found, using H_std for sampling too")
+        print("    WARNING: H_emb.json not found, using H_std for sampling too")
         h_emb_dict = h_std_dict
 
     naive_data = {
         "hf_psi": {hf_bitstring: 1.0},
-        "Hq_emb": h_emb_dict,   # for qDRIFT circuit sampling
-        "Hq_std": h_std_dict,   # for QSCI diagonalization
+        "Hq_emb": h_emb_dict,  # for qDRIFT circuit sampling
+        "Hq_std": h_std_dict,  # for QSCI diagonalization
     }
 
     out_path = os.path.join(output_dir, "naive_input.json")
@@ -106,8 +106,12 @@ def prepare_numberpreserving(h5_path, h_std_path, h_emb_path, output_dir):
     print(f"    n_modes (spin-orbitals): {n_modes}")
 
     # Build fermionic Hamiltonians
-    fham_emb = fr.molecular_hamiltonian(hcore_spin_mo_emb, 0.5 * eri_spin_mo, energy_core_emb)
-    fham_std = fr.molecular_hamiltonian(hcore_spin_mo_std, 0.5 * eri_spin_mo, energy_core_std)
+    fham_emb = fr.molecular_hamiltonian(
+        hcore_spin_mo_emb, 0.5 * eri_spin_mo, energy_core_emb
+    )
+    fham_std = fr.molecular_hamiltonian(
+        hcore_spin_mo_std, 0.5 * eri_spin_mo, energy_core_std
+    )
 
     # Run topphatt encoding
     print("    Running TernaryTree + topphatt...")
@@ -116,11 +120,13 @@ def prepare_numberpreserving(h5_path, h_std_path, h_emb_path, output_dir):
     qham_std = PauliwordOp.from_dictionary(jw.encode(fham_std))
 
     # Get qubit HF state
-    hf_state = QuantumState(jw.hartree_fock_state(fermionic_hf_state=fermionic_hf_state))
+    hf_state = QuantumState(
+        jw.hartree_fock_state(fermionic_hf_state=fermionic_hf_state)
+    )
 
     # Verify
     hf_psi_naive = QuantumState(fermionic_hf_state)
-    with open(h_std_path, "r") as f:
+    with open(h_std_path) as f:
         H_std_naive = PauliwordOp.from_dictionary(json.load(f))
     E_naive = float(H_std_naive.expval(hf_psi_naive).real)
     E_topphatt = float(qham_std.expval(hf_state).real)
@@ -129,8 +135,12 @@ def prepare_numberpreserving(h5_path, h_std_path, h_emb_path, output_dir):
     print(f"    Difference     = {abs(E_naive - E_topphatt):.2e}")
 
     # Save topphatt Pauli Hamiltonians
-    std_dict = {pstr: float(coeff.real) for pstr, coeff in qham_std.to_dictionary.items()}
-    emb_dict = {pstr: float(coeff.real) for pstr, coeff in qham_emb.to_dictionary.items()}
+    std_dict = {
+        pstr: float(coeff.real) for pstr, coeff in qham_std.to_dictionary.items()
+    }
+    emb_dict = {
+        pstr: float(coeff.real) for pstr, coeff in qham_emb.to_dictionary.items()
+    }
 
     topphatt_h_std_path = os.path.join(output_dir, "topphatt_H_std.json")
     with open(topphatt_h_std_path, "w") as f:
@@ -144,6 +154,7 @@ def prepare_numberpreserving(h5_path, h_std_path, h_emb_path, output_dir):
 
     # Create sparse form from EMBEDDED integrals (for sampling)
     from qdrift_utils import to_sparse_form
+
     sparse_indices, sparse_coeffs = to_sparse_form(hcore_spin_mo_emb, eri_spin_mo)
 
     # Save optimised encoding (sparse integrals are from EMB)
@@ -166,20 +177,28 @@ def prepare_numberpreserving(h5_path, h_std_path, h_emb_path, output_dir):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Prepare qDRIFT input from embedding outputs")
+    parser = argparse.ArgumentParser(
+        description="Prepare qDRIFT input from embedding outputs"
+    )
     parser.add_argument("--h5", required=True, help="Path to spin_integrals.h5")
     parser.add_argument("--h-std", required=True, help="Path to H_std.json")
-    parser.add_argument("--h-emb", default=None, help="Path to H_emb.json (auto-detected if not given)")
+    parser.add_argument(
+        "--h-emb", default=None, help="Path to H_emb.json (auto-detected if not given)"
+    )
     parser.add_argument("--output-dir", required=True, help="Output directory")
-    parser.add_argument("--mode", default="both", choices=["naive", "numberpreserving", "both"])
+    parser.add_argument(
+        "--mode", default="both", choices=["naive", "numberpreserving", "both"]
+    )
     args = parser.parse_args()
 
     os.makedirs(args.output_dir, exist_ok=True)
 
     if not os.path.exists(args.h5):
-        print(f"ERROR: {args.h5} not found"); sys.exit(1)
+        print(f"ERROR: {args.h5} not found")
+        sys.exit(1)
     if not os.path.exists(args.h_std):
-        print(f"ERROR: {args.h_std} not found"); sys.exit(1)
+        print(f"ERROR: {args.h_std} not found")
+        sys.exit(1)
 
     # Auto-detect H_emb.json
     h_emb_path = args.h_emb

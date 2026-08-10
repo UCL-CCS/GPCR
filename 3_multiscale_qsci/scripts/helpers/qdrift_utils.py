@@ -2,6 +2,7 @@
 qDRIFT utility functions for GAIN domain QPU runs (v10_10).
 Cleaned version of Alexis's utils.py with bug fixes.
 """
+
 import cudaq
 import numpy as np
 
@@ -10,11 +11,13 @@ def validate_paulistrings(paulistrings, return_obj_array=False):
     """Validate that all Pauli strings are well-formed."""
     n_terms = len(paulistrings)
     assert n_terms > 0, "No Pauli strings provided."
-    assert len(set(map(len, paulistrings))) == 1, \
+    assert len(set(map(len, paulistrings))) == 1, (
         "Pauli strings have different lengths."
+    )
     paulistrings_obj_array = np.asarray(list(map(list, paulistrings)))
-    assert set(paulistrings_obj_array.flatten().tolist()).issubset({"I", "X", "Y", "Z"}), \
-        "Non-Pauli character found; strings must consist of I, X, Y, Z."
+    assert set(paulistrings_obj_array.flatten().tolist()).issubset(
+        {"I", "X", "Y", "Z"}
+    ), "Non-Pauli character found; strings must consist of I, X, Y, Z."
     if return_obj_array:
         return paulistrings_obj_array
 
@@ -88,11 +91,15 @@ def build_qdrift_kernel_instance(
     return k
 
 
-
-
 def get_qdrift_kernel_instance_generator(
-    num_qubits, ref_qubits, paulistrings, coefficients, t,
-    eps=None, n_samples=None, filter_identity=False
+    num_qubits,
+    ref_qubits,
+    paulistrings,
+    coefficients,
+    t,
+    eps=None,
+    n_samples=None,
+    filter_identity=False,
 ):
     """
     Returns a 0-arg callable that builds a fresh qDRIFT kernel per call.
@@ -127,6 +134,7 @@ def get_qdrift_kernel_instance_generator(
 # ──────────────────────────────────────────────────────────────
 # Number-preserving (topphatt) variants
 # ──────────────────────────────────────────────────────────────
+
 
 def build_number_preserving_qdrift_kernel_instance(
     *,
@@ -171,9 +179,14 @@ def build_number_preserving_qdrift_kernel_instance(
 
 
 def get_number_preserving_qdrift_kernel_instance_generator(
-    num_qubits, ref_qubits, t, encoding,
-    sparse_coeffs, sparse_indices,
-    eps=None, n_samples=None,
+    num_qubits,
+    ref_qubits,
+    t,
+    encoding,
+    sparse_coeffs,
+    sparse_indices,
+    eps=None,
+    n_samples=None,
 ):
     """
     Returns a 0-arg callable that builds a fresh number-preserving
@@ -202,6 +215,7 @@ def get_number_preserving_qdrift_kernel_instance_generator(
 # Sparse integral helpers
 # ──────────────────────────────────────────────────────────────
 
+
 def unravel_qdrift_indices(indices, n_modes):
     """Convert flat indices back to (i,j) or (i,j,k,l) tuples."""
     mode_indices = []
@@ -210,8 +224,7 @@ def unravel_qdrift_indices(indices, n_modes):
             mi = np.unravel_index(index, (n_modes, n_modes))
         else:
             mi = np.unravel_index(
-                index - n_modes**2,
-                (n_modes, n_modes, n_modes, n_modes)
+                index - n_modes**2, (n_modes, n_modes, n_modes, n_modes)
             )
         mode_indices.append(tuple(int(idx) for idx in mi))
     return mode_indices
