@@ -17,7 +17,7 @@ from qscilib.circuit import (
     pauli_arrays,
     qdrift_n_samples,
     unique_boolean_rows,
-    build_qdrift_kernels_per_ref,
+    build_sparsto_kernels_per_ref,
 )
 from qscilib.backends.dice_backend import DiceSolver
 from qscilib.expansion import propose_configurations, recover_particle_number
@@ -156,7 +156,7 @@ class IterativeQSCI:
     def construct_and_submit_circuits(
         self, t: float, use_async: bool | None = None
     ) -> Path:
-        """Construct frontier-biased qDRIFT circuits and submit them to the backend.
+        """Construct frontier-biased SparSto circuits and submit them to the backend.
 
         On remote targets (e.g. ``cudaq.set_target("iqm", ...)``) jobs are submitted
         with ``sample_async`` and future payloads are written under ``jobs_{it}/`` so
@@ -189,7 +189,7 @@ class IterativeQSCI:
             mode = "async (sample_async)" if async_dispatch else "sync (sample)"
             print(f"> CUDA-Q sampling via {mode} on target '{target.name}'")
 
-        per_ref_kernels = build_qdrift_kernels_per_ref(
+        per_ref_kernels = build_sparsto_kernels_per_ref(
             self.paulistrings,
             self.coeffs,
             self.num_qubits,

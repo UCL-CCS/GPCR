@@ -38,8 +38,9 @@ __all__ = [
     "allocate_instances",
     "qdrift_n_samples",
     "sparsified_sampling",
-    "build_qdrift_kernel_instance",
-    "get_qdrift_kernel_instance_generator",
+    "build_sparsto_kernel_instance",
+    "get_sparsto_kernel_instance_generator",
+    "build_sparsto_kernels_per_ref"
 ]
 
 
@@ -92,7 +93,7 @@ def unique_boolean_rows(
 # symplectic X/Z blocks, the coefficient vector and the qubit count are read.
 # The symplectic convention is (x, z) = (0,0) -> I, (1,0) -> X, (0,1) -> Z,
 # (1,1) -> Y; `X_block` is therefore exactly the bit-flip (excitation) support
-# that FrontierFlux and the qDRIFT circuits need.
+# that FrontierFlux and the SparSto circuits need.
 
 _PAULI_LUT = np.array(["I", "X", "Z", "Y"])  # index = x + 2*z
 
@@ -198,7 +199,8 @@ def allocate_instances(total: int, weights: NDArray) -> NDArray[np.int_]:
 # SparSto / qDRIFT sampling and CUDA-Q circuit construction
 # ══════════════════════════════════════════════════════════════════════════
 
-
+# NOTE: SparSto has its own estimate but it is a function of pvec. 
+#       Analysis still to be done. For now, we use the qDRIFT estimate.
 def qdrift_n_samples(coefficients: Sequence[float], t: float, eps: float) -> int:
     """Number of qDRIFT samples for target diamond-norm error ``eps``.
 
@@ -271,7 +273,7 @@ def sparsified_sampling(
     return np.array(indices_out, dtype=int), np.array(angles_out)
 
 
-def build_qdrift_kernel_instance(
+def build_sparsto_kernel_instance(
     *,
     num_qubits: int,
     ref_qubits: Sequence[bool],
@@ -298,35 +300,8 @@ def build_qdrift_kernel_instance(
     k.mz(q)
     return k
 
-def build_qdrift_kernels_per_ref(
-    paulistrings,
-    coefficients,
-    num_qubits,
-    reference_dets,
-    allocation,
-    pvec,
-    t,
-    *,
-    n_samples,
-):
-    """Build qDRIFT kernels grouped by reference (skips zero-allocation refs)."""
-    per_ref_kernels = []
-    for ref_det, n_inst in zip(reference_dets, allocation):
-        if int(n_inst) == 0:
-            continue
-        gen = get_qdrift_kernel_instance_generator(
-            num_qubits=num_qubits,
-            ref_qubits=np.asarray(ref_det, dtype=bool).tolist(),
-            paulistrings=paulistrings,
-            coefficients=coefficients,
-            pvec=pvec,
-            t=float(t),
-            n_samples=n_samples,
-        )
-        per_ref_kernels.append([gen() for _ in range(int(n_inst))])
-    return per_ref_kernels
 
-def get_qdrift_kernel_instance_generator(
+def get_sparsto_kernel_instance_generator(
     num_qubits: int,
     ref_qubits: Sequence[bool],
     paulistrings: Sequence[str],
@@ -336,7 +311,7 @@ def get_qdrift_kernel_instance_generator(
     eps: float | None = None,
     n_samples: int | None = None,
 ) -> Callable[[], object]:
-    """Return a 0-arg callable that builds a fresh SparSto/qDRIFT kernel per call.
+    """Return a 0-arg callable that builds a fresh SparSto kernel per call.
 
     Each call re-samples the sparse product formula, so calling it repeatedly
     yields independent circuit instances that can be pooled. Provide either the
@@ -352,7 +327,7 @@ def get_qdrift_kernel_instance_generator(
 
     def _make_kernel():
         inds, angles = sparsified_sampling(coefficients, pvec, t=t, N=n_samples)
-        return build_qdrift_kernel_instance(
+        return build_sparsto_kernel_instance(
             num_qubits=num_qubits,
             ref_qubits=ref_qubits,
             paulistrings=paulistrings,
@@ -363,3 +338,30 @@ def get_qdrift_kernel_instance_generator(
     return _make_kernel
 
 
+def build_sparsto_kernels_per_ref(
+    paulistrings,
+    coefficients,
+    num_qubits,
+    reference_dets,
+    allocation,
+    pvec,
+    t,
+    *,
+    n_samples,
+):
+    """Build SparSto kernels grouped by reference (skips zero-allocation refs)."""
+    per_ref_kernels = []
+    for ref_det, n_inst in zip(reference_dets, allocation):
+        if int(n_inst) == 0:
+            continue
+        gen = get_sparsto_kernel_instance_generator(
+            num_qubits=num_qubits,
+            ref_qubits=np.asarray(ref_det, dtype=bool).tolist(),
+            paulistrings=paulistrings,
+            coefficients=coefficients,
+            pvec=pvec,
+            t=float(t),
+            n_samples=n_samples,
+        )
+        per_ref_kernels.append([gen() for _ in range(int(n_inst))])
+    return per_ref_kernels
