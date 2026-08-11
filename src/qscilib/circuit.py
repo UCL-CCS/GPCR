@@ -34,14 +34,13 @@ __all__ = [
     "pauli_arrays",
     "row_keys",
     "unique_boolean_rows",
-    "FrontierFlux",
     "frontier_bias_pvec",
     "allocate_instances",
     "qdrift_n_samples",
     "sparsified_sampling",
-    "build_qdrift_kernel_instance",
-    "get_qdrift_kernel_instance_generator",
-    "sample_configurations",
+    "build_sparsto_kernel_instance",
+    "get_sparsto_kernel_instance_generator",
+    "build_sparsto_kernels_per_ref"
 ]
 
 
@@ -94,7 +93,7 @@ def unique_boolean_rows(
 # symplectic X/Z blocks, the coefficient vector and the qubit count are read.
 # The symplectic convention is (x, z) = (0,0) -> I, (1,0) -> X, (0,1) -> Z,
 # (1,1) -> Y; `X_block` is therefore exactly the bit-flip (excitation) support
-# that FrontierFlux and the qDRIFT circuits need.
+# that FrontierFlux and the SparSto circuits need.
 
 _PAULI_LUT = np.array(["I", "X", "Z", "Y"])  # index = x + 2*z
 
@@ -153,83 +152,6 @@ def pauli_arrays(
     return strings, coeffs, X, num_qubits
 
 
-# ══════════════════════════════════════════════════════════════════════════
-# Frontier (wavefunction-guided) biasing
-# ══════════════════════════════════════════════════════════════════════════
-
-
-class FrontierFlux:
-    """Precomputed evaluator of the per-term frontier flux ``g_l``.
-
-    The frontier flux quantifies how much of the current wavefunction's weight a
-    Pauli term carries OUT of the already-diagonalised subspace ``S = supp(psi)``:
-
-        g_l = || (1 - Pi_S) P_l |psi> ||,   g_l^2 = 1 - sum_{k : D_k XOR x_l in S} w_k
-
-    with Born weights ``w_k = |amp_k|^2``. Diagonal terms (``x_l = 0``) score
-    ``g_l = 0`` (evolving inside ``S`` discovers nothing new). The Hamiltonian's
-    bit-flip patterns are fixed, so the ``U << L`` unique patterns are computed
-    once and the result is scattered back to every term. The in-subspace weight
-    is read off the O(M^2) pairwise determinant XORs (``M = |S|``), so the cost is
-    INDEPENDENT of the number of Pauli terms ``L`` -- essential for large systems
-    where ``L ~ 1e5-1e6`` -- and memory-bounded via row-chunking (up to 64 qubits).
-
-    Parameters
-    ----------
-    x_block:
-        ``(L, Q)`` boolean bit-flip support of every term
-        (``PauliwordOp.X_block``).
-    num_qubits:
-        Number of qubits ``Q``.
-    mem_elems:
-        Row-chunking budget (peak temporary elements) bounding memory use.
-    """
-
-    def __init__(
-        self, x_block: NDArray[np.bool_], num_qubits: int, mem_elems: int = 4_000_000
-    ):
-        keys = row_keys(x_block, num_qubits)
-        self._uniq_keys, self._inv = np.unique(keys, return_inverse=True)
-        self._n_uniq = len(self._uniq_keys)
-        self.num_qubits = int(num_qubits)
-        self.mem_elems = int(mem_elems)
-
-    @property
-    def n_unique_patterns(self) -> int:
-        return self._n_uniq
-
-    def __call__(
-        self, state_matrix: NDArray[np.bool_], coeff_vec: NDArray
-    ) -> NDArray[np.floating]:
-        """Return ``g`` of shape ``(L,)`` for the current SCI wavefunction.
-
-        ``state_matrix`` is ``(M, Q)`` boolean determinant occupations and
-        ``coeff_vec`` the CI amplitudes (Jordan-Wigner signs are irrelevant --
-        only ``|amp|^2`` enters).
-        """
-        S = np.asarray(state_matrix, dtype=bool)
-        M = S.shape[0]
-        w = np.abs(np.asarray(coeff_vec)) ** 2
-        w = w / w.sum()
-
-        Sk = row_keys(S, self.num_qubits)  # (M,) uint64 determinant keys
-        f = np.zeros(self._n_uniq)  # in-subspace weight per unique pattern
-        block = max(1, self.mem_elems // max(1, M))
-        for a in range(0, M, block):
-            kk = Sk[a : a + block]
-            wk = w[a : a + block]
-            b = kk.shape[0]
-            diff_keys = (kk[:, None] ^ Sk[None, :]).reshape(b * M)
-            pos = np.minimum(
-                np.searchsorted(self._uniq_keys, diff_keys), self._n_uniq - 1
-            )
-            match = self._uniq_keys[pos] == diff_keys
-            np.add.at(f, pos[match], np.repeat(wk, M)[match])
-
-        g_uniq = np.sqrt(np.clip(1.0 - f, 0.0, 1.0))
-        return g_uniq[self._inv]
-
-
 def frontier_bias_pvec(
     coefficients: NDArray,
     g: NDArray,
@@ -277,7 +199,8 @@ def allocate_instances(total: int, weights: NDArray) -> NDArray[np.int_]:
 # SparSto / qDRIFT sampling and CUDA-Q circuit construction
 # ══════════════════════════════════════════════════════════════════════════
 
-
+# NOTE: SparSto has its own estimate but it is a function of pvec. 
+#       Analysis still to be done. For now, we use the qDRIFT estimate.
 def qdrift_n_samples(coefficients: Sequence[float], t: float, eps: float) -> int:
     """Number of qDRIFT samples for target diamond-norm error ``eps``.
 
@@ -350,7 +273,7 @@ def sparsified_sampling(
     return np.array(indices_out, dtype=int), np.array(angles_out)
 
 
-def build_qdrift_kernel_instance(
+def build_sparsto_kernel_instance(
     *,
     num_qubits: int,
     ref_qubits: Sequence[bool],
@@ -378,7 +301,7 @@ def build_qdrift_kernel_instance(
     return k
 
 
-def get_qdrift_kernel_instance_generator(
+def get_sparsto_kernel_instance_generator(
     num_qubits: int,
     ref_qubits: Sequence[bool],
     paulistrings: Sequence[str],
@@ -388,7 +311,7 @@ def get_qdrift_kernel_instance_generator(
     eps: float | None = None,
     n_samples: int | None = None,
 ) -> Callable[[], object]:
-    """Return a 0-arg callable that builds a fresh SparSto/qDRIFT kernel per call.
+    """Return a 0-arg callable that builds a fresh SparSto kernel per call.
 
     Each call re-samples the sparse product formula, so calling it repeatedly
     yields independent circuit instances that can be pooled. Provide either the
@@ -404,7 +327,7 @@ def get_qdrift_kernel_instance_generator(
 
     def _make_kernel():
         inds, angles = sparsified_sampling(coefficients, pvec, t=t, N=n_samples)
-        return build_qdrift_kernel_instance(
+        return build_sparsto_kernel_instance(
             num_qubits=num_qubits,
             ref_qubits=ref_qubits,
             paulistrings=paulistrings,
@@ -415,49 +338,23 @@ def get_qdrift_kernel_instance_generator(
     return _make_kernel
 
 
-def sample_configurations(
-    paulistrings: Sequence[str],
-    coefficients: NDArray[np.floating],
-    num_qubits: int,
-    reference_dets: NDArray[np.bool_],
-    allocation: Sequence[int],
-    pvec: NDArray[np.floating],
-    t: float,
+def build_sparsto_kernels_per_ref(
+    paulistrings,
+    coefficients,
+    num_qubits,
+    reference_dets,
+    allocation,
+    pvec,
+    t,
     *,
-    n_samples: int,
-    shots: int,
-    filter_fn: Callable[[NDArray[np.bool_]], NDArray[np.bool_]] | None = None,
-) -> NDArray[np.bool_]:
-    """Compile, execute and pool guided circuits for one QSCI iteration.
-
-    For each reference determinant, ``allocation[j]`` independent frontier-biased
-    SparSto/qDRIFT circuits are built and sampled (via ``cudaq``), and all
-    measured bitstrings are pooled. Using a few single-determinant references
-    (each cheap to prepare on hardware) approximates evolving from a superposition
-    while staying within realistic state-preparation budgets.
-
-    ``paulistrings``/``coefficients``/``num_qubits`` describe the Hamiltonian
-    (e.g. from :func:`pauli_arrays`).
-
-    Parameters
-    ----------
-    filter_fn:
-        Optional map applied to raw measured bitstrings (e.g. project onto the
-        correct particle-number / spin sector). Supplied by the solver backend;
-        defaults to identity.
-
-    Returns
-    -------
-    configs:
-        ``(K, Q)`` unique boolean determinants discovered this iteration.
-    """
-    import cudaq
-
-    configs = []
+    n_samples,
+):
+    """Build SparSto kernels grouped by reference (skips zero-allocation refs)."""
+    per_ref_kernels = []
     for ref_det, n_inst in zip(reference_dets, allocation):
         if int(n_inst) == 0:
             continue
-        gen = get_qdrift_kernel_instance_generator(
+        gen = get_sparsto_kernel_instance_generator(
             num_qubits=num_qubits,
             ref_qubits=np.asarray(ref_det, dtype=bool).tolist(),
             paulistrings=paulistrings,
@@ -466,12 +363,5 @@ def sample_configurations(
             t=float(t),
             n_samples=n_samples,
         )
-        for _ in range(int(n_inst)):
-            sample = cudaq.sample(gen(), shots_count=shots)
-            measurements, _ = zip(*sample.items())
-            bits = np.array([[int(b) for b in m] for m in measurements], dtype=bool)
-            configs.append(filter_fn(bits) if filter_fn is not None else bits)
-
-    configs = np.vstack(configs)
-    keep, _ = unique_boolean_rows(configs)
-    return configs[keep]
+        per_ref_kernels.append([gen() for _ in range(int(n_inst))])
+    return per_ref_kernels
