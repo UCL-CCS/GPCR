@@ -9,17 +9,16 @@ from openfermion.transforms.opconversions.jordan_wigner import (
 from pyscf import ao2mo
 from symmer.operators import PauliwordOp
 
-from qscilib.frontierflux import FrontierFlux
-
 from qscilib.circuit import (
+    FrontierFlux,
     allocate_instances,
     frontier_bias_pvec,
+    get_qdrift_kernel_instance_generator,
     pauli_arrays,
     qdrift_n_samples,
     unique_boolean_rows,
-    build_sparsto_kernels_per_ref,
 )
-from qscilib.backends.dice_backend import DiceSolver
+from qscilib.dice_backend import DiceSolver
 from qscilib.expansion import propose_configurations, recover_particle_number
 from qscilib.solver import SCISolver
 
@@ -62,7 +61,7 @@ class IterativeQSCI:
         norb: int,
         nelec: tuple[int, int],
         ecore: float,
-        solver_class: type[SCISolver] = DiceSolver,
+        solver_class: SCISolver = DiceSolver,
         verbose: bool = True,
         temp_dir: str = "temp",
     ) -> None:
@@ -156,7 +155,7 @@ class IterativeQSCI:
     def construct_and_submit_circuits(
         self, t: float, use_async: bool | None = None
     ) -> Path:
-        """Construct frontier-biased SparSto circuits and submit them to the backend.
+        """Construct frontier-biased qDRIFT circuits and submit them to the backend.
 
         On remote targets (e.g. ``cudaq.set_target("iqm", ...)``) jobs are submitted
         with ``sample_async`` and future payloads are written under ``jobs_{it}/`` so
@@ -189,7 +188,7 @@ class IterativeQSCI:
             mode = "async (sample_async)" if async_dispatch else "sync (sample)"
             print(f"> CUDA-Q sampling via {mode} on target '{target.name}'")
 
-        per_ref_kernels = build_sparsto_kernels_per_ref(
+        per_ref_kernels = build_qdrift_kernels_per_ref(
             self.paulistrings,
             self.coeffs,
             self.num_qubits,
@@ -503,6 +502,35 @@ def _cudaq_use_async_dispatch(use_async: bool | None = None) -> bool:
     return target.name == "iqm" or bool(target.is_remote())
 
 
+def build_qdrift_kernels_per_ref(
+    paulistrings,
+    coefficients,
+    num_qubits,
+    reference_dets,
+    allocation,
+    pvec,
+    t,
+    *,
+    n_samples,
+):
+    """Build qDRIFT kernels grouped by reference (skips zero-allocation refs)."""
+    per_ref_kernels = []
+    for ref_det, n_inst in zip(reference_dets, allocation):
+        if int(n_inst) == 0:
+            continue
+        gen = get_qdrift_kernel_instance_generator(
+            num_qubits=num_qubits,
+            ref_qubits=np.asarray(ref_det, dtype=bool).tolist(),
+            paulistrings=paulistrings,
+            coefficients=coefficients,
+            pvec=pvec,
+            t=float(t),
+            n_samples=n_samples,
+        )
+        per_ref_kernels.append([gen() for _ in range(int(n_inst))])
+    return per_ref_kernels
+
+
 def collect_job_samples(job_dir: Path, *, n_per_ref: np.ndarray, dispatch_mode: str):
     """Load job results in submission order, grouped by reference.
 
@@ -564,3 +592,58 @@ def process_samples_per_ref(samples_per_ref, *, shots: int):
         meas_per_ref.append(meas[keep])
         pops_avg_per_ref.append(np.vstack(pops_gather).mean(axis=0))
     return meas_per_ref, pops_avg_per_ref
+
+
+def get_measurements(
+    paulistrings,
+    coefficients,
+    num_qubits,
+    reference_dets,
+    allocation,
+    pvec,
+    t,
+    *,
+    n_samples,
+    shots,
+    use_async: bool | None = None,
+    verbose: bool = False,
+):
+    """Pool frontier-biased qDRIFT circuits; return (unique bits, per-instance pops).
+
+    Convenience wrapper that submits and collects in one call. Prefer
+    ``IterativeQSCI.construct_and_submit_circuits`` /
+    ``save_measurements_and_qubit_populations`` when submission and result
+    collection need to be separated (e.g. IQM queue latency).
+    """
+    import cudaq
+
+    async_dispatch = _cudaq_use_async_dispatch(use_async)
+    if verbose:
+        target = cudaq.get_target()
+        mode = "async (sample_async)" if async_dispatch else "sync (sample)"
+        print(f"> CUDA-Q sampling via {mode} on target '{target.name}'")
+
+    per_ref_kernels = build_qdrift_kernels_per_ref(
+        paulistrings,
+        coefficients,
+        num_qubits,
+        reference_dets=reference_dets,
+        allocation=allocation,
+        pvec=pvec,
+        t=t,
+        n_samples=n_samples,
+    )
+    if async_dispatch:
+        futures_per_ref = [
+            [cudaq.sample_async(k, shots_count=shots) for k in kernels]
+            for kernels in per_ref_kernels
+        ]
+        samples_per_ref = [
+            [fut.get() for fut in futures] for futures in futures_per_ref
+        ]
+    else:
+        samples_per_ref = [
+            [cudaq.sample(k, shots_count=shots) for k in kernels]
+            for kernels in per_ref_kernels
+        ]
+    return process_samples_per_ref(samples_per_ref, shots=shots)

@@ -15,7 +15,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from qscilib.circuit import unique_boolean_rows
-from qscilib.backends.dice_backend import DiceSolver
+from qscilib.dice_backend import DiceSolver
 
 __all__ = [
     "spin_to_spatial_populations",
