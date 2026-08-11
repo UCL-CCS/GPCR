@@ -1,6 +1,6 @@
 from dataclasses import dataclass
-
 from numpy.typing import NDArray
+import numpy as np
 
 @dataclass
 class Wavefunction:

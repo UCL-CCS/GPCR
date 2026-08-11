@@ -378,7 +378,7 @@ files = [
     {file = "cffi-2.1.0-cp315-cp315t-win_arm64.whl", hash = "sha256:cbb7640ce37159548d2147b5b8c241f962143d4c71231431820783f4dc78f210"},
     {file = "cffi-2.1.0.tar.gz", hash = "sha256:efc1cdd798b1aaf39b4610bba7aad28c9bea9b910f25c784ccf9ec1fa719d1f9"},
 ]
-markers = {main = "(extra == \"notebook\" or implementation_name == \"pypy\") and (sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\")", dev = "(sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\") and implementation_name == \"pypy\""}
+markers = {main = "sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\"", dev = "(sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\") and implementation_name == \"pypy\""}
 
 [package.dependencies]
 pycparser = {version = "*", markers = "implementation_name != \"PyPy\""}
@@ -389,7 +389,7 @@ version = "3.5.0"
 description = "Validate configuration and produce human readable error messages."
 optional = false
 python-versions = ">=3.10"
-groups = ["main", "dev"]
+groups = ["dev"]
 markers = "sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\""
 files = [
     {file = "cfgv-3.5.0-py2.py3-none-any.whl", hash = "sha256:a8dc6b26ad22ff227d2634a65cb388215ce6cc96bbcc5cfde7641ae87e8dacc0"},
@@ -1031,6 +1031,23 @@ cython = ["cython (>=0.29)"]
 test = ["pytest"]
 
 [[package]]
+name = "deap"
+version = "1.4.4"
+description = "Distributed Evolutionary Algorithms in Python"
+optional = false
+python-versions = "*"
+groups = ["main"]
+markers = "sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\""
+files = [
+    {file = "deap-1.4.4-py3-none-any.whl", hash = "sha256:06c2fcf2e9f870da035c1372c9156ee817c2c31659ee70aae2dcc0849d2c8c49"},
+    {file = "deap-1.4.4.tar.gz", hash = "sha256:50d4bd924fca5a16a3dba8bfdb1140a55e9c24ce50816ab4f5683d2f31c2d734"},
+]
+
+[package.dependencies]
+moocore = "*"
+numpy = "*"
+
+[[package]]
 name = "debugpy"
 version = "1.8.21"
 description = "An implementation of the Debug Adapter Protocol for Python"
@@ -1136,7 +1153,7 @@ version = "0.4.3"
 description = "Distribution utilities"
 optional = false
 python-versions = "*"
-groups = ["main", "dev"]
+groups = ["dev"]
 markers = "sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\""
 files = [
     {file = "distlib-0.4.3-py2.py3-none-any.whl", hash = "sha256:4b0ce306c966eb73bc3a7b6abad017c556dadd92c44701562cd528ac7fde4d5b"},
@@ -1288,12 +1305,60 @@ files = [
 ]
 
 [[package]]
+name = "ferrmion"
+version = "0.13.1"
+description = ""
+optional = false
+python-versions = "<3.14,>=3.12"
+groups = ["main"]
+markers = "sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\""
+files = [
+    {file = "ferrmion-0.13.1-cp312-cp312-macosx_10_12_x86_64.whl", hash = "sha256:bbe019f7a2a788e739a7f2c4c3e0f73bc58c3bb1589008d9e058d78099adcfff"},
+    {file = "ferrmion-0.13.1-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:89b6d587185bab23b444af0ae5dd39d19672813b31a1c33a75e361cde8f0f5b2"},
+    {file = "ferrmion-0.13.1-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:682fd38f99094061b76c5d33c0ca7b37b35865bddd65e12c7352e7d135871c56"},
+    {file = "ferrmion-0.13.1-cp312-cp312-manylinux_2_17_armv7l.manylinux2014_armv7l.whl", hash = "sha256:ec665770de1eceaa52a8dc6377f442f453441c8542cee764e24e02afdaaea05e"},
+    {file = "ferrmion-0.13.1-cp312-cp312-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:430570747001ce9fe3f959987c0c100a0a60f75a318887bfce3a7040294ea7eb"},
+    {file = "ferrmion-0.13.1-cp312-cp312-manylinux_2_17_ppc64le.manylinux2014_ppc64le.whl", hash = "sha256:718cfc0b6983d006cc8174428a7eb7a561110185252e1e4033cd436a4fa4dbac"},
+    {file = "ferrmion-0.13.1-cp312-cp312-manylinux_2_17_s390x.manylinux2014_s390x.whl", hash = "sha256:352947ad48645e40e5f584926db3090d2d09257f13b205fbbc639486c580fe24"},
+    {file = "ferrmion-0.13.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:97c7e964eb78e4ab3bfa66011d3db2fbd356860ee0f672722abf4260ca6080ff"},
+    {file = "ferrmion-0.13.1-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:567856c4be376fb0e89bead0d4ffdfc92b7e9b9a8e6b7a537c88d54febea10eb"},
+    {file = "ferrmion-0.13.1-cp312-cp312-musllinux_1_2_armv7l.whl", hash = "sha256:99d2c8e6f3e2eb5fbbe9f97c38a9d708729d99211a27780c1f075374b09401ee"},
+    {file = "ferrmion-0.13.1-cp312-cp312-musllinux_1_2_i686.whl", hash = "sha256:bf05430ab3a74163e30e9e47dcfead7f4bb59cb35297a60d62dc7f6bdfaa4222"},
+    {file = "ferrmion-0.13.1-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:476481636542c0385f40df459b36c2ae7ec0996e3f8916d5a5d240201319be48"},
+    {file = "ferrmion-0.13.1-cp312-cp312-win_amd64.whl", hash = "sha256:ea7665ba2f2c29d76854388d92129f7d9936196577cd4218ea58f40bf4f150ca"},
+    {file = "ferrmion-0.13.1-cp313-cp313-macosx_10_12_x86_64.whl", hash = "sha256:66e4175387eba8c3e7de58631b6b4b617940ebf5f374a659b50c25e01b131d16"},
+    {file = "ferrmion-0.13.1-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:3d431aa439f334151d5d29e2bf0b1105fbdbd972339e9d16bc18ccf0a2e02853"},
+    {file = "ferrmion-0.13.1-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:0846a0501e7810ef6e27a1568c54e4c035c752e5c144d736a580030375e18918"},
+    {file = "ferrmion-0.13.1-cp313-cp313-manylinux_2_17_armv7l.manylinux2014_armv7l.whl", hash = "sha256:292465ee561232f326609004f2d183fd4ac6d726b32b2fe0e54ea07f1854c5f3"},
+    {file = "ferrmion-0.13.1-cp313-cp313-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:3167c2db62edee1ee81ae4d4283aa35a7c5572129753c1fe58180c8b9df015aa"},
+    {file = "ferrmion-0.13.1-cp313-cp313-manylinux_2_17_ppc64le.manylinux2014_ppc64le.whl", hash = "sha256:2b2400b8c4690c40764116a04553ad1d5023110931b3b59761c8a12ac7f5106c"},
+    {file = "ferrmion-0.13.1-cp313-cp313-manylinux_2_17_s390x.manylinux2014_s390x.whl", hash = "sha256:a6bb7c7a554cdd94667a84b45e23d7f0584471aa642ffa9d775e1ce4f3e0b1cb"},
+    {file = "ferrmion-0.13.1-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:d1410b8da59cc3a2360a4082e655b4a4f82392fc0a79578d1beea265dbd77a42"},
+    {file = "ferrmion-0.13.1-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:a5e8da781c43f1ca640a0c8236a7fe643321076dde302f4a3fb8f79e9342ce69"},
+    {file = "ferrmion-0.13.1-cp313-cp313-musllinux_1_2_armv7l.whl", hash = "sha256:bc2497b2901fe6e275b883406feacd757eadb2f981a5eb04835342919e55556e"},
+    {file = "ferrmion-0.13.1-cp313-cp313-musllinux_1_2_i686.whl", hash = "sha256:168b05f29dd32eda4c11a2bcc11519029e546958fa09c4f883eca10399e28c79"},
+    {file = "ferrmion-0.13.1-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:0b8e325400b0eab1da5622a389e1e135ac807e2a7867e264383ac61c97f9611b"},
+    {file = "ferrmion-0.13.1-cp313-cp313-win32.whl", hash = "sha256:5f8003ff3b0d641139a329ec2967df10455cba55da0082a7e1bb5cc07efed4d0"},
+    {file = "ferrmion-0.13.1-cp313-cp313-win_amd64.whl", hash = "sha256:5634372f729f8594634c45a9eef9a5ec3a4c49c4098c10e023ca3e48748a82aa"},
+    {file = "ferrmion-0.13.1.tar.gz", hash = "sha256:862392c15f3f3a0b82c1495227657378a9b88a5cb0b416bbbff96c6eba68f21a"},
+]
+
+[package.dependencies]
+deap = ">=1.4.3"
+numpy = ">=2"
+rustworkx = ">=0.16.0"
+
+[package.extras]
+qiskit = ["qiskit (>=2.2.1)", "qiskit-nature (>=0.7.2)"]
+viz = ["matplotlib (>=3.10.6)"]
+
+[[package]]
 name = "filelock"
 version = "3.29.7"
 description = "A platform independent file lock."
 optional = false
 python-versions = ">=3.10"
-groups = ["main", "dev"]
+groups = ["dev"]
 markers = "sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\""
 files = [
     {file = "filelock-3.29.7-py3-none-any.whl", hash = "sha256:987db6f789a3a2a59f55081801b2b3697cb97e2a736b5f1a9e99b559285fbc51"},
@@ -1517,7 +1582,7 @@ version = "2.6.19"
 description = "File identification library for Python"
 optional = false
 python-versions = ">=3.10"
-groups = ["main", "dev"]
+groups = ["dev"]
 markers = "sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\""
 files = [
     {file = "identify-2.6.19-py2.py3-none-any.whl", hash = "sha256:20e6a87f786f768c092a721ad107fc9df0eb89347be9396cadf3f4abbd1fb78a"},
@@ -2394,6 +2459,37 @@ files = [
 ]
 
 [[package]]
+name = "moocore"
+version = "0.3.2"
+description = "Core Algorithms for Multi-Objective Optimization"
+optional = false
+python-versions = ">=3.10"
+groups = ["main"]
+markers = "sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\""
+files = [
+    {file = "moocore-0.3.2-cp310-abi3-macosx_10_9_universal2.whl", hash = "sha256:19b10372a867e35e34f7816d49909182a2b2290d98289521d3584d5770d05a29"},
+    {file = "moocore-0.3.2-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:f9bdc963ac4efb0f1e06d290b019950c3d526e5b1499f0f821180d10712a14e8"},
+    {file = "moocore-0.3.2-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:8557a411c1b3f9fee90263701ad3fe58dbbcdc8e2b695696358fda5f968accfb"},
+    {file = "moocore-0.3.2-cp310-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:6a11c219157b5c22e596eaef25aec654683573dc6cc953a03f2a2d92d4ce872e"},
+    {file = "moocore-0.3.2-cp310-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:9d8040d3b2c19ca27e24869efdfb94eb2f4e749283f95d4aa5ebdab7bd8d566c"},
+    {file = "moocore-0.3.2-cp310-abi3-win_amd64.whl", hash = "sha256:aaed31c1a434a846502f922f86766205c3f9d43642fa73782b1b5a5136de0573"},
+    {file = "moocore-0.3.2-cp310-abi3-win_arm64.whl", hash = "sha256:347c3418d174f1d838ba3c82335329925629dc1f0cb81e8c08787feb7bf46d38"},
+    {file = "moocore-0.3.2.tar.gz", hash = "sha256:118f546d27f93e814bf84cc8007ea8e0a2ec2b3e761fe4e54f864165c45e392d"},
+]
+
+[package.dependencies]
+cffi = ">=1.17.1"
+numpy = ">=1.24"
+platformdirs = "*"
+
+[package.extras]
+benchmarks = ["botorch", "desdeo", "fast-pareto", "jmetalpy (>=1.8)", "matplotlib", "moarchiving (>=1.1)", "nevergrad", "numba", "numpy", "optuna", "pandas (>=2)", "paretoset", "patatune", "py-cpuinfo", "pymoo"]
+coverage = ["coverage[toml]", "gcovr"]
+dev = ["pre-commit (>=3.3.2)", "ruff (>=0.11.2)", "tox (>=4.6.2)"]
+docs = ["ipykernel", "ipywidgets", "jupyter", "jupyterlab", "kaleido", "pandas (>=2)", "plotly", "pydata-sphinx-theme (>=0.16)", "seaborn", "sphinx (>=6)", "sphinx-autodoc-typehints", "sphinx-copybutton", "sphinx-design", "sphinx-gallery (>=0.19)", "sphinxcontrib-bibtex", "sphinxcontrib-napoleon"]
+test = ["pandas (>=2)", "pytest (>7)"]
+
+[[package]]
 name = "mpmath"
 version = "1.3.0"
 description = "Python library for arbitrary-precision floating-point arithmetic"
@@ -2585,7 +2681,7 @@ version = "1.10.0"
 description = "Node.js virtual environment builder"
 optional = false
 python-versions = "!=3.0.*,!=3.1.*,!=3.2.*,!=3.3.*,!=3.4.*,!=3.5.*,!=3.6.*,>=2.7"
-groups = ["main", "dev"]
+groups = ["dev"]
 markers = "sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\""
 files = [
     {file = "nodeenv-1.10.0-py2.py3-none-any.whl", hash = "sha256:5bb13e3eed2923615535339b3c620e76779af4cb4c6a90deccc9e36b274d3827"},
@@ -3152,7 +3248,7 @@ version = "4.6.1"
 description = "A framework for managing and maintaining multi-language pre-commit hooks."
 optional = false
 python-versions = ">=3.10"
-groups = ["main", "dev"]
+groups = ["dev"]
 markers = "sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\""
 files = [
     {file = "pre_commit-4.6.1-py2.py3-none-any.whl", hash = "sha256:0e3b2942510d1fb34eec167a3ec57331bf8442122f1153a9fb8b58f5c49b2717"},
@@ -3293,7 +3389,7 @@ files = [
     {file = "pycparser-3.0-py3-none-any.whl", hash = "sha256:b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992"},
     {file = "pycparser-3.0.tar.gz", hash = "sha256:600f49d217304a5902ac3c37e1281c9fe94e4d0489de643a9504c5cdfdfc6b29"},
 ]
-markers = {main = "(extra == \"notebook\" or implementation_name == \"pypy\") and (sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\") and implementation_name != \"PyPy\"", dev = "(sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\") and implementation_name == \"pypy\""}
+markers = {main = "(sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\") and implementation_name != \"PyPy\"", dev = "(sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\") and implementation_name == \"pypy\""}
 
 [[package]]
 name = "pydantic"
@@ -3592,7 +3688,7 @@ version = "1.4.4"
 description = "Python interpreter discovery"
 optional = false
 python-versions = ">=3.8"
-groups = ["main", "dev"]
+groups = ["dev"]
 markers = "sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\""
 files = [
     {file = "python_discovery-1.4.4-py3-none-any.whl", hash = "sha256:abebe9120b43453b68c908acfb1e72a19d1a959ed2cb620ad38fc57d08056dbe"},
@@ -4596,7 +4692,7 @@ version = "21.6.1"
 description = "Virtual Python Environment builder"
 optional = false
 python-versions = ">=3.9"
-groups = ["main", "dev"]
+groups = ["dev"]
 markers = "sys_platform == \"win32\" or sys_platform == \"emscripten\" or sys_platform != \"win32\" and sys_platform != \"emscripten\""
 files = [
     {file = "virtualenv-21.6.1-py3-none-any.whl", hash = "sha256:afe991df855715a2b2f60edfcc0107ef95a79fdfd8cb4cdaa71603d1c12e463b"},
@@ -4674,4 +4770,4 @@ sampling = ["cudaq"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12, <3.14"
-content-hash = "d88da18d99a1d9731bc50e5d86258b82aacb7ce3b17ab0bc4a8a0292a57d699a"
+content-hash = "6357cb0ea47ea6b1669f2f87d2c786217cb4e86adca5311b6961303fc54b9a39"
