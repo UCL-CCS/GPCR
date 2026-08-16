@@ -9,7 +9,7 @@
 #SBATCH --error=logs/skqd-8n32g-%j.err
 ## Required: default QOS caps at gres/gpu=8, this job needs 32 (8 nodes x 4
 ## GPUs) -- confirmed via `sacctmgr show qos`, only "bigone" allows enough.
-#SBATCH --qos=bigone
+##SBATCH --qos=bigone
 ## Uncomment too if `scontrol show reservation 120GPU` shows it's still
 ## active (see ../scale_skqd_bayernki/test_job120gpus.sh):
 ##SBATCH --reservation=120GPU
