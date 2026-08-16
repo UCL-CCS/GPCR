@@ -20,10 +20,10 @@ export ENROOT_TRANSFER_RETRIES=4
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Container image. Built from an NVIDIA PyTorch base + cudaq/cupy/mpi4py.
-# Last known-good run used cudaq 0.13 via this image. To move to cudaq
-# 0.14/0.15, build a new .sqsh and point CONT at it -- see README.md.
-CONT="$HOME/nvidia+pytorch+24.12-py3-skqd.sqsh"
+# Container image. Built from an NVIDIA PyTorch base + cudaq 0.15.0/cupy/
+# mpi4py (see README.md for the build recipe). Images now live under
+# ~/enroot/ rather than directly under $HOME.
+CONT="$HOME/enroot/nvidia+pytorch+skqd-cudaq0.15.0.sqsh"
 MOUNTS="${SCRIPT_DIR}:${SCRIPT_DIR}"
 
 DATA_FILE="${SCRIPT_DIR}/skqd_data.pkl"
