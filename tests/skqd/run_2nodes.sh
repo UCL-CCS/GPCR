@@ -18,7 +18,12 @@ export ENROOT_CONNECT_TIMEOUT=120
 export ENROOT_TRANSFER_TIMEOUT=4
 export ENROOT_TRANSFER_RETRIES=4
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# NOT $(dirname "${BASH_SOURCE[0]}") -- sbatch copies this script into
+# slurmd's per-job spool dir on the compute node and runs that copy, so
+# $BASH_SOURCE would resolve there instead of the real script location.
+# $SLURM_SUBMIT_DIR is SLURM's own answer to this: wherever `sbatch` was
+# actually invoked from.
+SCRIPT_DIR="${SLURM_SUBMIT_DIR}"
 
 # Container image. Built from an NVIDIA PyTorch base + cudaq 0.15.0/cupy/
 # mpi4py (see README.md for the build recipe). Images now live under
