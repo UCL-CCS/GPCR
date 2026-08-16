@@ -39,11 +39,19 @@ NTASKS=32  # 8 nodes x 4 GPUs
 
 mkdir -p "${SCRIPT_DIR}/logs"
 
+## Auto-generate the Krylov subspace data if it doesn't exist yet, as a
+## single-GPU step within this same allocation, before the distributed run.
+## Note: if you submit run_2nodes.sh/run_4nodes.sh/run_8nodes.sh together
+## before skqd_data.pkl exists, each would race to generate it -- run one
+## first (or the standalone srun command in README.md) to avoid that.
 if [ ! -f "${DATA_FILE}" ]; then
-    echo "ERROR: ${DATA_FILE} not found."
-    echo "Generate it first, e.g.:"
-    echo "  python skqd_example.py --save_only --data_pickle ${DATA_FILE}"
-    exit 1
+    echo "  ${DATA_FILE} not found -- generating it first (single GPU)..."
+    CUPY_CACHE_DIR="${SCRIPT_DIR}/cupy_cache" srun --ntasks=1 --gres=gpu:1 \
+        --container-image="${CONT}" \
+        --container-mounts="${MOUNTS}" \
+        --container-workdir="${SCRIPT_DIR}" \
+        python "${SCRIPT_DIR}/skqd_example.py" \
+            --save_only --data_pickle "${DATA_FILE}"
 fi
 
 ## Run python directly as the container command (no `bash -c` wrapper).
