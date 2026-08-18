@@ -2,8 +2,10 @@
 Frontier (wavefunction-guided) biasing
 """
 
+import ferrmion as fr
 import numpy as np
 from numpy.typing import NDArray
+from symmer import PauliwordOp
 
 from .circuit import row_keys
 
@@ -35,14 +37,15 @@ class FrontierFlux:
         Row-chunking budget (peak temporary elements) bounding memory use.
     """
 
-    def __init__(
-        self, x_block: NDArray[np.bool_], num_qubits: int, mem_elems: int = 4_000_000
-    ):
+    def __init__(self, hamiltonian: fr.core.MajoranaSparse, mem_elems: int = 4_000_000):
+        jw = fr.JordanWigner(hamiltonian.n_modes)
+        qham = jw.encode_naive(hamiltonian)
+        x_block = PauliwordOp.from_dictionary(qham.to_dict()).X_block
 
-        keys = row_keys(x_block, num_qubits)
+        keys = row_keys(x_block, hamiltonian.n_modes)
         self._uniq_keys, self._inv = np.unique(keys, return_inverse=True)
         self._n_uniq = len(self._uniq_keys)
-        self.num_qubits = num_qubits
+        self.num_qubits = hamiltonian.n_modes
         self.mem_elems = int(mem_elems)
 
     @property
@@ -63,7 +66,7 @@ class FrontierFlux:
         w = np.abs(np.asarray(coeff_vec)) ** 2
         w = w / w.sum()
 
-        Sk = row_keys(S, M)  # (M,) uint64 determinant keys
+        Sk = row_keys(S, self.num_qubits) 
         f = np.zeros(self._n_uniq)  # in-subspace weight per unique pattern
         block = max(1, self.mem_elems // max(1, M))
         for a in range(0, M, block):

@@ -24,23 +24,23 @@ the underlying time evolution.
 
 from __future__ import annotations
 
-from typing import Callable, Sequence
+from collections.abc import Callable, Sequence
 
 import numpy as np
 from numpy.typing import NDArray
 
 __all__ = [
-    "pauli_strings",
-    "pauli_arrays",
-    "row_keys",
-    "unique_boolean_rows",
-    "frontier_bias_pvec",
     "allocate_instances",
-    "qdrift_n_samples",
-    "sparsified_sampling",
     "build_sparsto_kernel_instance",
+    "build_sparsto_kernels_per_ref",
+    "frontier_bias_pvec",
     "get_sparsto_kernel_instance_generator",
-    "build_sparsto_kernels_per_ref"
+    "pauli_arrays",
+    "pauli_strings",
+    "qdrift_n_samples",
+    "row_keys",
+    "sparsified_sampling",
+    "unique_boolean_rows",
 ]
 
 
@@ -199,9 +199,12 @@ def allocate_instances(total: int, weights: NDArray) -> NDArray[np.int_]:
 # SparSto / qDRIFT sampling and CUDA-Q circuit construction
 # ══════════════════════════════════════════════════════════════════════════
 
-# NOTE: SparSto has its own estimate but it is a function of pvec. 
+
+# NOTE: SparSto has its own estimate but it is a function of pvec.
 #       Analysis still to be done. For now, we use the qDRIFT estimate.
-def qdrift_n_samples(coefficients: Sequence[float], t: float, eps: float) -> int:
+def qdrift_n_samples(
+    coefficients: NDArray[np.floating | np.complexfloating], t: float, eps: float
+) -> int:
     """Number of qDRIFT samples for target diamond-norm error ``eps``.
 
     ``N = ceil(2 * lambda^2 * t^2 / eps)`` with ``lambda = ||coefficients||_1``.
