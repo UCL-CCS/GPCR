@@ -66,7 +66,7 @@ class FrontierFlux:
         w = np.abs(np.asarray(coeff_vec)) ** 2
         w = w / w.sum()
 
-        Sk = row_keys(S, M)  # (M,) uint64 determinant keys
+        Sk = row_keys(S, self.num_qubits) 
         f = np.zeros(self._n_uniq)  # in-subspace weight per unique pattern
         block = max(1, self.mem_elems // max(1, M))
         for a in range(0, M, block):
