@@ -200,9 +200,10 @@ class IterativeQSCI:
                 f"{self.n_circuit_instances} total circuit instances as "
                 f"{' - '.join(map(str, alloc.tolist()))}."
             )
-        # TODO: need to apply the Topp-Hatt encoder to the references here
         refs = refs[alloc > 0]
         alloc = alloc[alloc > 0]
+        # encode the reference states
+        refs_topphatt = np.asarray([self.encoding.hartree_fock_state(ref) for ref in refs])
 
         async_dispatch = _cudaq_use_async_dispatch(use_async)
         target = cudaq.get_target()
@@ -214,7 +215,7 @@ class IterativeQSCI:
             self.paulistrings_topphatt,
             self.coeffs_topphatt,
             self.num_qubits,
-            reference_dets=refs, # NOTE: ensure these refs are also encoded with Topp-Hatt
+            reference_dets=refs_topphatt,
             allocation=alloc,
             pvec=pvec,
             t=t,
@@ -265,6 +266,7 @@ class IterativeQSCI:
             n_samples=n_samples,
             alloc=alloc,
             refs=refs,
+            refs_encoded=refs_topphatt,
             pvec=pvec,
             n_per_ref=n_per_ref,
             n_jobs=flat_idx,
@@ -331,6 +333,7 @@ class IterativeQSCI:
             n_samples=int(sub["n_samples"]),
             alloc=sub["alloc"],
             refs=sub["refs"],
+            refs_encoded=sub["refs_encoded"],
             pvec=sub["pvec"],
         )
         # Add each measurement and population result under its own key for each ref
@@ -559,7 +562,9 @@ def collect_job_samples(job_dir: Path, *, n_per_ref: np.ndarray, dispatch_mode: 
 
 def process_samples_per_ref(encoding: fr.JordanWigner, samples_per_ref, *, shots: int):
     """Convert per-ref sample results into unique bitstrings and mean populations."""
+    
     meas_per_ref, pops_avg_per_ref = [], []
+    
     for samples in samples_per_ref:
         meas_gather = []
         pops_gather = []
@@ -568,12 +573,15 @@ def process_samples_per_ref(encoding: fr.JordanWigner, samples_per_ref, *, shots
             items = sample.items() if hasattr(sample, "items") else sample
             measurements, frequencies = zip(*items)
             bits = np.array([[int(b) for b in m] for m in measurements], dtype=bool)
+            # decode bitstrings here so correct ordering for orbital occupancies (pops)
+            bits = encoding.decode(bits)
             freqs = np.asarray(frequencies, dtype=float)
             meas_gather.append(bits)
             pops_gather.append(np.sum(bits * (freqs[:, None] / shots), axis=0))
 
         meas = np.vstack(meas_gather)
         keep, _ = unique_boolean_rows(meas)
-        meas_per_ref.append(encoding.decode(meas[keep]))
+        meas_per_ref.append(meas[keep])
         pops_avg_per_ref.append(np.vstack(pops_gather).mean(axis=0))
+        
     return meas_per_ref, pops_avg_per_ref
