@@ -20,11 +20,12 @@ arr_idx = args.arr_idx
 # 3 -> P  = product
 subnames = ["R", "TS", "P"]
 subname  = subnames[arr_idx]
-# precomputed HCI energies for the three systems for benchmarking:
+# precomputed HCI energies (with max budget 1M configurations) 
+# for the three systems for benchmarking:
 hci_energies = {
-    "R": -4212.976841388126,
-    "TS":-4212.830612542485,
-    "P": -4212.980466633782,
+    "R": -4212.987369507209,
+    "TS":-4212.847254177483,
+    "P": -4212.994446404007,
 }
 hci_energy = hci_energies[subname]
 
@@ -111,3 +112,7 @@ itsolver.solve_expanded_subspace(new_configs)
 # automates this, but if we need to manually intercept circuits and apply error 
 # mitiagation before returning the results from the backend, it might be preferable 
 # to manually call the method above as and when needed.
+
+print(f"{hci_energy =             :.5f}")
+print(f"{itsolver.solver.energy = :.5f}")
+print(f"Error = {itsolver.solver.energy - hci_energy:.5f}")
