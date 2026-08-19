@@ -86,6 +86,11 @@ class IterativeQSCI:
 
         self.hamiltonian = molecular_pauli_hamiltonian(h1_mo, eri_mo, ecore, norb)
         self.num_qubits = self.hamiltonian.n_modes
+        
+        # NOTE: moved encoding here, as term ordering can differ in FronterFlux where naive JW encoding is used.
+        #       very important the term ordering is consistent, so defining single source here.
+        self.encoding = fr.JordanWigner(self.num_qubits)
+        qham = self.encoding.encode(self.hamiltonian)
 
         # TODO: Also need to define a decoding function for nontrivial encodings - placeholder below.
         self.fermionic_decoder = lambda x: x
@@ -176,8 +181,7 @@ class IterativeQSCI:
             print(f"> CUDA-Q sampling via {mode} on target '{target.name}'")
 
 
-        self.encoding = fr.JordanWigner(self.num_qubits)
-        qham = self.encoding.encode(self.hamiltonian)
+        
 
 
         per_ref_kernels = build_qdrift_kernels_per_ref(
