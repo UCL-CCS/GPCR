@@ -27,6 +27,7 @@ used by the Pauli Hamiltonian driving the sampling.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -35,6 +36,16 @@ from typing import Sequence
 
 import numpy as np
 from numpy.typing import NDArray
+
+# Dice prints the variational roots after "Variational calculation result" and the
+# total (E_var + E_PT) energy as "PTEnergy: ...". When PT is enabled, Dice also
+# overwrites shci.e with that total, so the variational energy must come from the log.
+_VAR_ENERGY_RE = re.compile(
+    r"Variational calculation result\s+Root\s+Energy\s+Time\(s\)\s+"
+    r"0\s+([+-]?\d+\.\d+)",
+    re.MULTILINE,
+)
+_PT_ENERGY_RE = re.compile(r"PTEnergy:\s+([+-]?\d+\.\d+)")
 
 from qscilib.circuit import row_keys, unique_boolean_rows
 from qscilib.solver import SCISolver, Wavefunction
@@ -161,6 +172,7 @@ class DiceSolver(SCISolver):
         self._state_matrix: NDArray[np.bool_] | None = None
         self._coeff_vec: NDArray | None = None
         self._energy: float = float("nan")
+        self._pt_energy: float = float("nan")
 
     # ------------------------------------------------------------------ #
     # constructors
@@ -301,6 +313,7 @@ class DiceSolver(SCISolver):
         )
         # Invalidate the (meaningless) diagonalisation from a selecting/modified run.
         self._energy = float("nan")
+        self._pt_energy = float("nan")
         proposed = self._state_matrix
         if proposed is None:
             return np.empty((0, self.n_spinorb), dtype=bool)
@@ -321,8 +334,14 @@ class DiceSolver(SCISolver):
         *,
         initial: NDArray[np.bool_] | None = None,
         maxiter: int | None = None,
+        epsilon2: float | None = None,
+        deterministic: bool = True,
+        nPTiter: int = 200,
+        sampleN: int = 200,
+        targetError: float = 1e-4,
+        epsilon2Large: float | None = None,
     ) -> None:
-        """Run a standard Dice heat-bath (HCI) variational calculation to convergence.
+        """Run a standard Dice heat-bath (HCI) calculation to convergence.
 
         Unlike :meth:`reset`/:meth:`expand` (fixed space) and :meth:`propose`
         (throwaway selection, energy discarded), this performs a *bona fide* HCI run
@@ -330,8 +349,13 @@ class DiceSolver(SCISolver):
         Hartree-Fock determinant), Dice iteratively selects every connected
         determinant with ``|H_kl * c_k| > epsilon1`` and re-diagonalises until the
         variational space converges, then updates :attr:`energy` / the wavefunction /
-        :attr:`n_configs` to the HCI result. Intended as the classical
-        wave-function-compactness benchmark (subspace size vs energy).
+        :attr:`n_configs` to the HCI result.
+
+        Pass ``epsilon2`` to also run the Epstein–Nesbet PT2 correction on the
+        converged variational space. :attr:`energy` remains the variational energy;
+        :attr:`pt_energy` is ``E_var + E_PT`` and :attr:`pt_correction` is ``E_PT``.
+        Deterministic PT (``deterministic=True``, the default) is exact for a given
+        ``epsilon2``; set ``deterministic=False`` for semistochastic PT (SHCI).
         """
         if initial is None:
             seed = self.hartree_fock_configuration()[None, :]
@@ -347,7 +371,53 @@ class DiceSolver(SCISolver):
             epsilon1=float(epsilon1),
             maxiter=self.maxiter if maxiter is None else int(maxiter),
             max_write=1_000_000,
+            epsilon2=None if epsilon2 is None else float(epsilon2),
+            deterministic=bool(deterministic),
+            nPTiter=int(nPTiter),
+            sampleN=int(sampleN),
+            targetError=float(targetError),
+            epsilon2Large=None if epsilon2Large is None else float(epsilon2Large),
         )
+
+    def heatbath_pt_scan(
+        self,
+        epsilon1s: Sequence[float],
+        *,
+        epsilon2: float = 1e-7,
+        initial: NDArray[np.bool_] | None = None,
+        reuse_space: bool = True,
+        **heatbath_kwargs,
+    ) -> dict[str, list]:
+        """HCI + PT2 at each ``epsilon1``, returning arrays for PT2 extrapolation.
+
+        Sweeps from largest to smallest ``epsilon1`` (loosest to tightest variational
+        threshold). When ``reuse_space`` is True each run is seeded with the previous
+        variational space so tighter thresholds expand rather than restart from HF.
+
+        Returns a dict of lists: ``epsilon1``, ``n_configs``, ``energy`` (variational),
+        ``pt_energy`` (``E_var + E_PT``), ``pt_correction`` (``E_PT``).
+        """
+        eps_sorted = sorted((float(x) for x in epsilon1s), reverse=True)
+        seed = initial
+        out: dict[str, list] = {
+            "epsilon1": [],
+            "n_configs": [],
+            "energy": [],
+            "pt_energy": [],
+            "pt_correction": [],
+        }
+        for eps1 in eps_sorted:
+            self.heatbath(
+                eps1, initial=seed, epsilon2=float(epsilon2), **heatbath_kwargs
+            )
+            out["epsilon1"].append(eps1)
+            out["n_configs"].append(self.n_configs)
+            out["energy"].append(float(self.energy))
+            out["pt_energy"].append(float(self.pt_energy))
+            out["pt_correction"].append(float(self.pt_correction))
+            if reuse_space:
+                seed = self._state_matrix
+        return out
 
     def heatbath_trajectory(
         self,
@@ -403,7 +473,20 @@ class DiceSolver(SCISolver):
 
     @property
     def energy(self) -> float:
+        """Variational (subspace) ground-state energy."""
         return self._energy
+
+    @property
+    def pt_energy(self) -> float:
+        """Total energy ``E_var + E_PT``, or NaN if PT was not requested."""
+        return self._pt_energy
+
+    @property
+    def pt_correction(self) -> float:
+        """Epstein–Nesbet PT2 correction ``E_PT = E_{var+PT} - E_var``, or NaN."""
+        if np.isnan(self._pt_energy) or np.isnan(self._energy):
+            return float("nan")
+        return float(self._pt_energy - self._energy)
 
     def hartree_fock_configuration(self) -> NDArray[np.bool_]:
         hf = np.zeros(self.n_spinorb, dtype=bool)
@@ -456,6 +539,12 @@ class DiceSolver(SCISolver):
         epsilon1: float = _NO_SELECTION_EPSILON,
         maxiter: int | None = None,
         max_write: int | None = None,
+        epsilon2: float | None = None,
+        deterministic: bool = True,
+        nPTiter: int = 0,
+        sampleN: int = 200,
+        targetError: float = 1e-4,
+        epsilon2Large: float | None = None,
     ) -> str:
         """Write a Dice input file.
 
@@ -464,6 +553,10 @@ class DiceSolver(SCISolver):
         the fixed-space diagonalisation used by :meth:`reset`/:meth:`expand`. A
         *finite* ``epsilon1`` instead enables heat-bath selection, i.e. Dice
         proposes connected determinants (see :meth:`propose`).
+
+        ``epsilon2 is None`` keeps PT off (``nPTiter 0`` and a huge ``epsilon2``).
+        A finite ``epsilon2`` enables Epstein–Nesbet PT2 after the variational
+        step: deterministic if ``deterministic`` else semistochastic.
         """
         nocc = self.nelec[0] + self.nelec[1]
         maxiter = self.maxiter if maxiter is None else int(maxiter)
@@ -484,9 +577,21 @@ class DiceSolver(SCISolver):
             f.write(f"davidsonTol {self.davidson_tol:g}\n")
             f.write(f"dE {self.dE:g}\n")
             f.write(f"maxiter {maxiter}\n")
-            # Perturbative correction disabled.
-            f.write("\n#pt\nnPTiter 0\ndeterministic\n")
-            f.write(f"epsilon2 {_NO_SELECTION_EPSILON:g}\n")
+            f.write("\n#pt\n")
+            if epsilon2 is None:
+                # Perturbative correction disabled.
+                f.write("nPTiter 0\ndeterministic\n")
+                f.write(f"epsilon2 {_NO_SELECTION_EPSILON:g}\n")
+            elif deterministic:
+                f.write("deterministic\n")
+                f.write(f"epsilon2 {float(epsilon2):g}\n")
+            else:
+                f.write(f"nPTiter {int(nPTiter)}\n")
+                f.write(f"epsilon2 {float(epsilon2):g}\n")
+                f.write(f"sampleN {int(sampleN)}\n")
+                f.write(f"targetError {float(targetError):g}\n")
+                if epsilon2Large is not None:
+                    f.write(f"epsilon2Large {float(epsilon2Large):g}\n")
             # Misc: write every determinant + CI coefficient to dets.bin.
             f.write("\n#misc\nio\n")
             f.write(f"prefix {self.workdir}\n")
@@ -495,6 +600,7 @@ class DiceSolver(SCISolver):
         return input_path
 
     def _run(self, state_matrix: NDArray[np.bool_], **input_kwargs) -> None:
+        do_pt = input_kwargs.get("epsilon2") is not None
         input_path = self._write_input(state_matrix, **input_kwargs)
         for stale in ("shci.e", "dets.bin"):
             p = os.path.join(self.workdir, stale)
@@ -521,8 +627,35 @@ class DiceSolver(SCISolver):
                 f"Dice exited with code {proc.returncode}. Last output:\n{tail}"
             )
 
-        self._energy = self._read_energy()
+        e_var_log, e_pt_log = self._parse_output_energies(out_path)
+        if do_pt:
+            # Dice overwrites shci.e with E_var + E_PT; keep energy variational.
+            if e_var_log is None:
+                raise RuntimeError(
+                    "could not parse variational energy from Dice output "
+                    f"({out_path})"
+                )
+            self._energy = e_var_log
+            if e_pt_log is None:
+                raise RuntimeError(
+                    "PT was requested but no PTEnergy line was found in Dice output "
+                    f"({out_path})"
+                )
+            self._pt_energy = e_pt_log
+        else:
+            self._energy = self._read_energy()
+            self._pt_energy = float("nan")
         self._state_matrix, self._coeff_vec = self._read_dets_bin()
+
+    def _parse_output_energies(self, path: str) -> tuple[float | None, float | None]:
+        """Return ``(E_var, E_var+PT)`` parsed from Dice stdout, or None if missing."""
+        with open(path) as fh:
+            text = fh.read()
+        var_m = _VAR_ENERGY_RE.search(text)
+        e_var = float(var_m.group(1)) if var_m else None
+        pt_matches = _PT_ENERGY_RE.findall(text)
+        e_pt = float(pt_matches[-1]) if pt_matches else None
+        return e_var, e_pt
 
     def _read_energy(self) -> float:
         path = os.path.join(self.workdir, "shci.e")
