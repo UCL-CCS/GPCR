@@ -7,13 +7,11 @@ from pyscf import ao2mo
 from symmer.operators import PauliwordOp
 import cudaq
 
-
 from qscilib.frontierflux import FrontierFlux
 
 from qscilib.circuit import (
     allocate_instances,
     frontier_bias_pvec,
-    pauli_arrays,
     qdrift_n_samples,
     unique_boolean_rows,
     build_sparsto_kernels_per_ref,
@@ -75,23 +73,59 @@ class IterativeQSCI:
         self.h1_mo = h1_mo
         self.eri_mo = eri_mo
         self.norb = norb
+        self.num_qubits = 2 * norb 
         self.nelec = nelec
         self.ecore = ecore
         self.verbose = verbose
+        
+        self.prepare_encoded_hamiltonians()
 
         # initialize the solver
         self.solver = solver_class.from_integrals(h1_mo, eri_mo, norb, nelec, ecore)
         self.amps = np.array([])
         self.states = np.array([])
 
-        self.hamiltonian = molecular_pauli_hamiltonian(h1_mo, eri_mo, ecore, norb)
-        self.num_qubits = self.hamiltonian.n_modes
-
-        # TODO: Also need to define a decoding function for nontrivial encodings - placeholder below.
-        self.fermionic_decoder = lambda x: x
-
         if self.verbose:
-            print(f"> {self.num_qubits = }, {len(self.hamiltonian.indices) = }")
+            print(f"> {self.num_qubits = }, {len(self.paulistrings_topphatt) = }")
+            
+    def prepare_encoded_hamiltonians(self) -> None:
+        """
+        """
+        # build Fermionic and Majorana Hamiltonians
+        fham = get_fermionic_hamiltonian(self.h1_mo, self.eri_mo, self.ecore, self.norb)
+        mham = fham.to_majorana_sparse()
+        # intialize canonical and Topp-Hatt encodings
+        canonical = fr.JordanWigner(self.num_qubits)._encoding
+        topphatt = fr.JordanWigner(self.num_qubits).topphatt(fham)
+        # build the Pauli dictionaries for each encoding scheme
+        ham_dict_canonical, ham_dict_topphatt = {}, {}
+        for (term,coeff) in zip(mham.indices, mham.coefficients):
+            pauli_canonical, phase_canonical = canonical.encode_majorana_product(list(term))
+            pauli_topphatt, phase_topphatt = topphatt.encode_majorana_product(list(term))
+            ham_dict_canonical[pauli_canonical] = ham_dict_canonical.get(pauli_canonical, 0.0) + (phase_canonical*coeff).real
+            ham_dict_topphatt[pauli_topphatt] = ham_dict_topphatt.get(pauli_topphatt, 0.0) + (phase_topphatt*coeff).real
+        # remove identity contributions (otherwise this overwhelms circuit 
+        # construction and is unecessary as only contributes a global phase)
+        if ham_dict_canonical.pop("I"*self.num_qubits) != ham_dict_topphatt.pop("I"*self.num_qubits):
+            raise ValueError("Canonical and Topp-Hatt identity contributions do not match")
+        # convert to PauliwordOps and check coefficients agree up to signs
+        ham_pauli_op_canonical = PauliwordOp.from_dictionary(ham_dict_canonical)
+        ham_pauli_op_topphatt = PauliwordOp.from_dictionary(ham_dict_topphatt)
+        if not np.all(
+                np.isclose(
+                    np.abs(ham_pauli_op_canonical.coeff_vec), 
+                    np.abs(ham_pauli_op_topphatt.coeff_vec),
+                )
+            ):
+            raise ValueError("Canonical and Topp-Hatt coefficients do not agree up to signs")
+        self.flux = FrontierFlux(ham_pauli_op_canonical.X_block, self.num_qubits)
+        if self.verbose: print(f"> unique X-patterns = {self.flux.n_unique_patterns}")
+        self.paulistrings_topphatt, self.coeffs_topphatt = zip(*ham_dict_topphatt.items())
+        # normalized coeffs to scale time for evolution error to be consistent accross systems
+        self.l1_norm_topphatt = np.linalg.norm(self.coeffs_topphatt, ord=1)
+        self.coeffs_topphatt = np.asarray(self.coeffs_topphatt) / self.l1_norm_topphatt
+        # expose the Topp-Hatt encoder to the rest of the class for later configuration decoding
+        self.encoding = topphatt
 
     def update_wf_info(self) -> None:
         """
@@ -150,12 +184,12 @@ class IterativeQSCI:
         if self.amps is None or self.states is None:
             raise ValueError("Wavefunction information not yet updated.")
 
-        flux = FrontierFlux(self.hamiltonian)
-
-        g = flux(self.states, self.amps)
-        pvec = frontier_bias_pvec(self.hamiltonian.coefficients, g, alpha=self.alpha, g_eps=self.g_eps)
+        g = self.flux(self.states, self.amps)
+        # NOTE: while FrontierFlux is in canonical JW, the coeff vec 
+        # only differs up to a sign so can use the Topp-Hatt coeffs here:
+        pvec = frontier_bias_pvec(self.coeffs_topphatt, g, alpha=self.alpha, g_eps=self.g_eps)
         
-        n_samples, alloc, refs = self.get_sampling_allocation(t, self.hamiltonian.coefficients)
+        n_samples, alloc, refs = self.get_sampling_allocation(t, self.coeffs_topphatt)
         if self.verbose:
             print(
                 f"> At {t=:.2f} with target error {self.eps_evolution=}, need to sample "
@@ -168,23 +202,20 @@ class IterativeQSCI:
             )
         refs = refs[alloc > 0]
         alloc = alloc[alloc > 0]
+        # encode the reference states
+        refs_topphatt = np.asarray([self.encoding.hartree_fock_state(ref) for ref in refs])
 
         async_dispatch = _cudaq_use_async_dispatch(use_async)
         target = cudaq.get_target()
         if self.verbose:
             mode = "async (sample_async)" if async_dispatch else "sync (sample)"
             print(f"> CUDA-Q sampling via {mode} on target '{target.name}'")
-
-
-        self.encoding = fr.JordanWigner(self.num_qubits)
-        qham = self.encoding.encode(self.hamiltonian)
-
-
-        per_ref_kernels = build_qdrift_kernels_per_ref(
-            [*qham.keys()],
-            [*qham.values()],
+            
+        per_ref_kernels = build_sparsto_kernels_per_ref(
+            self.paulistrings_topphatt,
+            self.coeffs_topphatt,
             self.num_qubits,
-            reference_dets=refs,
+            reference_dets=refs_topphatt,
             allocation=alloc,
             pvec=pvec,
             t=t,
@@ -235,6 +266,7 @@ class IterativeQSCI:
             n_samples=n_samples,
             alloc=alloc,
             refs=refs,
+            refs_encoded=refs_topphatt,
             pvec=pvec,
             n_per_ref=n_per_ref,
             n_jobs=flat_idx,
@@ -301,6 +333,7 @@ class IterativeQSCI:
             n_samples=int(sub["n_samples"]),
             alloc=sub["alloc"],
             refs=sub["refs"],
+            refs_encoded=sub["refs_encoded"],
             pvec=sub["pvec"],
         )
         # Add each measurement and population result under its own key for each ref
@@ -443,8 +476,8 @@ class IterativeQSCI:
             t += (t_max - (1 / maxiter)) / (maxiter - 1)
 
 
-def molecular_pauli_hamiltonian(h1, eri, ecore, norb) -> fr.core.MajoranaSparse:
-    """symmer PauliwordOp from MO integrals (interleaved spin-orbitals)."""
+def get_fermionic_hamiltonian(h1, eri, ecore, norb) -> fr.core.FermionHamiltonian:
+    """Get a Fermionic Hamiltonian from MO integrals (interleaved spin-orbitals)."""
     eri_full = ao2mo.restore(1, np.asarray(eri), norb)
     n = 2 * norb
     h2_phys = eri_full.transpose(0, 2, 3, 1)
@@ -462,9 +495,7 @@ def molecular_pauli_hamiltonian(h1, eri, ecore, norb) -> fr.core.MajoranaSparse:
                     h2s[2 * p + 1, 2 * q, 2 * r, 2 * s + 1] = v
 
     fham = fr.molecular_hamiltonian(h1s, 0.5*h2s, float(ecore))
-    mham = fham.to_majorana_sparse()
-    return mham
-
+    return fham
 
 def qubit_population_bias(p, noise=1e-4, bias=1.0):
     """Biasing weight in [0, 1]; bias>0 promotes fractionally occupied orbitals."""
@@ -529,9 +560,11 @@ def collect_job_samples(job_dir: Path, *, n_per_ref: np.ndarray, dispatch_mode: 
     return samples_per_ref
 
 
-def process_samples_per_ref(encoding: fr.TernaryTree, samples_per_ref, *, shots: int):
+def process_samples_per_ref(encoding: fr.JordanWigner, samples_per_ref, *, shots: int):
     """Convert per-ref sample results into unique bitstrings and mean populations."""
+    
     meas_per_ref, pops_avg_per_ref = [], []
+    
     for samples in samples_per_ref:
         meas_gather = []
         pops_gather = []
@@ -540,12 +573,15 @@ def process_samples_per_ref(encoding: fr.TernaryTree, samples_per_ref, *, shots:
             items = sample.items() if hasattr(sample, "items") else sample
             measurements, frequencies = zip(*items)
             bits = np.array([[int(b) for b in m] for m in measurements], dtype=bool)
+            # decode bitstrings here so correct ordering for orbital occupancies (pops)
+            bits = encoding.decode(bits)
             freqs = np.asarray(frequencies, dtype=float)
             meas_gather.append(bits)
             pops_gather.append(np.sum(bits * (freqs[:, None] / shots), axis=0))
 
         meas = np.vstack(meas_gather)
         keep, _ = unique_boolean_rows(meas)
-        meas_per_ref.append(encoding.decode(meas[keep]))
+        meas_per_ref.append(meas[keep])
         pops_avg_per_ref.append(np.vstack(pops_gather).mean(axis=0))
+        
     return meas_per_ref, pops_avg_per_ref

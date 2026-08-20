@@ -2,11 +2,8 @@
 Frontier (wavefunction-guided) biasing
 """
 
-import ferrmion as fr
 import numpy as np
 from numpy.typing import NDArray
-from symmer import PauliwordOp
-
 from .circuit import row_keys
 
 
@@ -30,22 +27,22 @@ class FrontierFlux:
     ----------
     x_block:
         ``(L, Q)`` boolean bit-flip support of every term
-        (``PauliwordOp.X_block``).
+        (``PauliwordOp.X_block``). NOTE: assumed canonical JW encoding.
     num_qubits:
         Number of qubits ``Q``.
     mem_elems:
         Row-chunking budget (peak temporary elements) bounding memory use.
     """
 
-    def __init__(self, hamiltonian: fr.core.MajoranaSparse, mem_elems: int = 4_000_000):
-        jw = fr.JordanWigner(hamiltonian.n_modes)
-        qham = jw.encode_naive(hamiltonian)
-        x_block = PauliwordOp.from_dictionary(qham.to_dict()).X_block
-
-        keys = row_keys(x_block, hamiltonian.n_modes)
+    def __init__(self, 
+            x_block: NDArray[np.bool_], 
+            num_qubits: int, 
+            mem_elems: int = 4_000_000
+        ) -> None:
+        keys = row_keys(x_block, num_qubits)
         self._uniq_keys, self._inv = np.unique(keys, return_inverse=True)
         self._n_uniq = len(self._uniq_keys)
-        self.num_qubits = hamiltonian.n_modes
+        self.num_qubits = num_qubits
         self.mem_elems = int(mem_elems)
 
     @property
