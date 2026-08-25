@@ -1,0 +1,126 @@
+nao:       1598
+xc:      B3LYP
+--- Logging error ---
+Traceback (most recent call last):
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 1160, in emit
+    msg = self.format(record)
+          ^^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 999, in format
+    return fmt.format(record)
+           ^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 703, in format
+    record.message = record.getMessage()
+                     ^^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 392, in getMessage
+    msg = msg % self.args
+          ~~~~^~~~~~~~~~~
+TypeError: not all arguments converted during string formatting
+Call stack:
+  File "/home/di54juv/AUGUST2026/19AUG_R_T1_TH_E/aGPCR_R_T1_TH_E_gromacs_cp2k_structures/system_setup/1-global.py", line 72, in <module>
+    logging.info("type:", type(mf))
+Message: 'type:'
+Arguments: (<class 'pyscf.qmmm.itrf.QMMMRKS'>,)
+--- Logging error ---
+Traceback (most recent call last):
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 1160, in emit
+    msg = self.format(record)
+          ^^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 999, in format
+    return fmt.format(record)
+           ^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 703, in format
+    record.message = record.getMessage()
+                     ^^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 392, in getMessage
+    msg = msg % self.args
+          ~~~~^~~~~~~~~~~
+TypeError: not all arguments converted during string formatting
+Call stack:
+  File "/home/di54juv/AUGUST2026/19AUG_R_T1_TH_E/aGPCR_R_T1_TH_E_gromacs_cp2k_structures/system_setup/1-global.py", line 72, in <module>
+    logging.info("type:", type(mf))
+Message: 'type:'
+Arguments: (<class 'pyscf.qmmm.itrf.QMMMRKS'>,)
+1598
+(320, 320)
+0
+--- Logging error ---
+Traceback (most recent call last):
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 1160, in emit
+    msg = self.format(record)
+          ^^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 999, in format
+    return fmt.format(record)
+           ^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 703, in format
+    record.message = record.getMessage()
+                     ^^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 392, in getMessage
+    msg = msg % self.args
+          ~~~~^~~~~~~~~~~
+TypeError: not all arguments converted during string formatting
+Call stack:
+  File "/home/di54juv/AUGUST2026/19AUG_R_T1_TH_E/aGPCR_R_T1_TH_E_gromacs_cp2k_structures/system_setup/1-global.py", line 85, in <module>
+    logging.info("SCF converged:", mf.converged)
+Message: 'SCF converged:'
+Arguments: (True,)
+--- Logging error ---
+Traceback (most recent call last):
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 1160, in emit
+    msg = self.format(record)
+          ^^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 999, in format
+    return fmt.format(record)
+           ^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 703, in format
+    record.message = record.getMessage()
+                     ^^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 392, in getMessage
+    msg = msg % self.args
+          ~~~~^~~~~~~~~~~
+TypeError: not all arguments converted during string formatting
+Call stack:
+  File "/home/di54juv/AUGUST2026/19AUG_R_T1_TH_E/aGPCR_R_T1_TH_E_gromacs_cp2k_structures/system_setup/1-global.py", line 85, in <module>
+    logging.info("SCF converged:", mf.converged)
+Message: 'SCF converged:'
+Arguments: (True,)
+--- Logging error ---
+Traceback (most recent call last):
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 1160, in emit
+    msg = self.format(record)
+          ^^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 999, in format
+    return fmt.format(record)
+           ^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 703, in format
+    record.message = record.getMessage()
+                     ^^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 392, in getMessage
+    msg = msg % self.args
+          ~~~~^~~~~~~~~~~
+TypeError: not all arguments converted during string formatting
+Call stack:
+  File "/home/di54juv/AUGUST2026/19AUG_R_T1_TH_E/aGPCR_R_T1_TH_E_gromacs_cp2k_structures/system_setup/1-global.py", line 97, in <module>
+    logging.info("SCF converged, internal stability, iter:", mf.converged, internal_stab, stab_iter)
+Message: 'SCF converged, internal stability, iter:'
+Arguments: (True, True, 0)
+--- Logging error ---
+Traceback (most recent call last):
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 1160, in emit
+    msg = self.format(record)
+          ^^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 999, in format
+    return fmt.format(record)
+           ^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 703, in format
+    record.message = record.getMessage()
+                     ^^^^^^^^^^^^^^^^^^^
+  File "/home/di54juv/anaconda3/envs/QSCI/lib/python3.12/logging/__init__.py", line 392, in getMessage
+    msg = msg % self.args
+          ~~~~^~~~~~~~~~~
+TypeError: not all arguments converted during string formatting
+Call stack:
+  File "/home/di54juv/AUGUST2026/19AUG_R_T1_TH_E/aGPCR_R_T1_TH_E_gromacs_cp2k_structures/system_setup/1-global.py", line 97, in <module>
+    logging.info("SCF converged, internal stability, iter:", mf.converged, internal_stab, stab_iter)
+Message: 'SCF converged, internal stability, iter:'
+Arguments: (True, True, 0)
+Finished calculation

@@ -1,0 +1,160 @@
+/home/di54juv/anaconda3/envs/gpu4pyscf/lib/python3.13/site-packages/gpu4pyscf/lib/cutensor.py:154: UserWarning: using cupy as the tensor contraction engine.
+  warnings.warn(f'using {contract_engine} as the tensor contraction engine.')
+loaded /home/di54juv/AUGUST2026/19AUG_R_T1_TH_E/aGPCR_R_T1_TH_E_gromacs_cp2k_structures/system_setup/global_R_free/R_free_RKS_loc.chk
+  xc B3LYP   nao 1598   nmo 1598   nelec (320, 320)   charge -1   e_tot -4214.1393157223
+occupied populations on [ 62  98  89  97  90  91 139 140 141], all 320 of them:
+  [0.    0.    0.    0.    0.    0.    0.    0.    0.    0.042 0.    0.039
+ 0.042 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.043 0.    0.041 0.    0.    0.    0.    0.    0.
+ 0.    0.042 0.    0.    0.    0.    0.    0.002 0.001 0.    0.    0.
+ 0.002 0.    0.001 0.    0.    0.001 0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.97  0.    0.008 0.    0.    0.    0.    0.    0.    0.615 0.
+ 0.    0.    0.    0.    0.988 0.    0.    0.    0.    0.001 0.    0.
+ 0.    0.947 0.    0.521 0.001 0.    0.    0.    0.003 0.    0.001 0.
+ 0.    0.    0.485 0.    0.01  0.019 0.    0.    0.    0.    0.006 0.009
+ 0.    0.    0.    0.    0.012 0.    0.    0.001 0.    0.    0.    0.
+ 0.    0.001 0.    0.    0.001 0.    0.    0.567 0.    0.    0.002 0.
+ 0.    0.    0.012 0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.002 0.016 0.    0.019
+ 0.    0.99  0.    0.    0.    0.    0.    0.    0.    0.    0.    0.004
+ 0.014 0.    0.021 0.    0.574 0.    0.    0.    0.974 0.    0.    0.
+ 0.007 0.    0.    0.    0.008 0.    0.001 0.002 0.    0.    0.    0.
+ 0.    0.001 0.    0.    0.    0.001 0.    0.982 0.    0.    0.002 0.
+ 0.    0.    0.001 0.004 0.    0.    0.    0.001 0.001 0.    0.    0.
+ 0.    0.018 0.    0.005 0.    0.    0.    0.    0.01  0.001 0.    0.944
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.963 0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.932 0.    0.    0.    0.
+ 0.    0.87  0.    0.    0.    0.    0.    0.    0.    0.    0.001 0.
+ 0.    0.    0.985 0.948 0.943 0.    0.    0.    0.    0.    0.    0.
+ 0.017 0.    0.015 0.003 0.    0.    0.    0.    0.    0.    0.    0.003
+ 0.    0.    0.    0.969 0.565 0.516 0.    0.   ]
+
+fragment occupied  [ 85 100 109 181 200 223 251 261 271 290 291 292 315]   populations [0.97  0.988 0.947 0.99  0.974 0.982 0.944 0.963 0.932 0.985 0.948 0.943
+ 0.969]
+left to environment: populations [0.87  0.615 0.574 0.567 0.565 0.521 0.516 0.485 0.043 0.042 0.042 0.042
+ 0.041 0.039 0.021 0.019 0.019 0.018 0.017 0.016 0.015 0.014 0.012 0.012
+ 0.01  0.01  0.009 0.008 0.008 0.007 0.006 0.005 0.004 0.004 0.003 0.003
+ 0.003 0.002 0.002 0.002 0.002 0.002 0.002 0.001 0.001 0.001 0.001 0.001
+ 0.001 0.001 0.001 0.001 0.001 0.001 0.001 0.001 0.001 0.001 0.001 0.001
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.    0.
+ 0.    0.    0.    0.    0.    0.    0.   ]
+
+-> fragment keeps 26 of 640 electrons
+total occupied population on the fragment: 17.77   (orbitals with pop > 0.8: 14, > 0.5: 20)
+weakest selected occupied population: 0.932, strongest rejected: 0.870
+/home/di54juv/anaconda3/envs/gpu4pyscf/lib/python3.13/site-packages/gpu4pyscf/dft/gen_grid.py:370: DeprecationWarning: `distance_matrix` is deprecated in favor of `scipy.spatial.distance.cdist` as of SciPy 1.18.0 and will be removed in SciPy 1.20.0.
+  dist = distance_matrix(atom_coords, atom_coords)
+
+/home/di54juv/anaconda3/envs/gpu4pyscf/lib/python3.13/site-packages/gpu4pyscf/dft/gen_grid.py:370: DeprecationWarning: `minkowski_distance` is deprecated in favor of `scipy.spatial.distance.minkowski` as of SciPy 1.18.0 and will be removed in SciPy 1.20.0.
+  dist = distance_matrix(atom_coords, atom_coords)
+
+/home/di54juv/anaconda3/envs/gpu4pyscf/lib/python3.13/site-packages/gpu4pyscf/dft/gen_grid.py:370: DeprecationWarning: `minkowski_distance_p` is deprecated in favor of `scipy.spatial.distance.minkowski` as of SciPy 1.18.0 and will be removed in SciPy 1.20.0.
+  dist = distance_matrix(atom_coords, atom_coords)
+
+Overwritten attributes  get_fock get_hcore  of <class 'gpu4pyscf.qmmm.itrf.QMMMRKS'>
+/home/di54juv/anaconda3/envs/gpu4pyscf/lib/python3.13/site-packages/gpu4pyscf/dft/gen_grid.py:370: DeprecationWarning: `distance_matrix` is deprecated in favor of `scipy.spatial.distance.cdist` as of SciPy 1.18.0 and will be removed in SciPy 1.20.0.
+  dist = distance_matrix(atom_coords, atom_coords)
+
+/home/di54juv/anaconda3/envs/gpu4pyscf/lib/python3.13/site-packages/gpu4pyscf/dft/gen_grid.py:370: DeprecationWarning: `minkowski_distance` is deprecated in favor of `scipy.spatial.distance.minkowski` as of SciPy 1.18.0 and will be removed in SciPy 1.20.0.
+  dist = distance_matrix(atom_coords, atom_coords)
+
+/home/di54juv/anaconda3/envs/gpu4pyscf/lib/python3.13/site-packages/gpu4pyscf/dft/gen_grid.py:370: DeprecationWarning: `minkowski_distance_p` is deprecated in favor of `scipy.spatial.distance.minkowski` as of SciPy 1.18.0 and will be removed in SciPy 1.20.0.
+  dist = distance_matrix(atom_coords, atom_coords)
+
+
+DFT-in-DFT        = -4214.1393157225
+global DFT        = -4214.1393157223
+difference        = -2.256e-10   <- huzinaga is exact, this must be ~0
+subsystem nelec   = (13, 13)   charge 613
+DFT-in-DFT converged True
+Overwritten attributes  get_fock get_hcore  of <class 'gpu4pyscf.qmmm.itrf.QMMMRHF'>
+
+HF-in-DFT        = -4212.9052684045
+subsystem nelec  = (13, 13)
+HF-in-DFT converged True
+
+1278 environment-free virtuals; fragment valence weight, descending:
+  [0.9926 0.9648 0.9497 0.9375 0.9278 0.9101 0.2244 0.2013 0.1655 0.1369
+ 0.1176 0.0928 0.0783 0.0284 0.0217 0.0208 0.0167 0.0159 0.014  0.0117]
+  21 carry real valence character (> 0.01)
+  27 are orderable at all (> 1e-6); beyond that it is round-off
+  requested N_POOL 13 / N_CAS_VIR 13  ->  using n_pool_use 13 / n_cas_vir_use 13  (FORCE_CAS_VIR)
+  CAS will be (26e, 26o) = 52 qubits
+  >>> R, TS and P must agree on n_cas_vir_use; if they do not, set FORCE_CAS_VIR to the smallest and rerun all three
+all 13 fragment occupied orbitals, ranked by MP2 depletion:
+  natural occupations [1.97725 1.98519 1.98751 1.98842 1.98952 1.99162 1.99186 1.99225 1.99866
+ 1.99904 1.99918 1.99936 1.99941]
+  -> active in the CAS  : columns [ 0  1  2  3  4  5  6  7  8  9 10 11 12], occupations [1.97725 1.98519 1.98751 1.98842 1.98952 1.99162 1.99186 1.99225 1.99866
+ 1.99904 1.99918 1.99936 1.99941]
+  -> frozen HF core     : none, every fragment occupied orbital stays active
+
+CAS virtuals              : [13 14 15 16 17 18 19 20 21 22 23 24 25]   MP2 natural occ [0.03465 0.01545 0.01354 0.01187 0.00949 0.00852 0.00505 0.00127 0.00045
+ 0.00043 0.      0.      0.     ]
+
+CAS(26e, 26o), columns [ 0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+ 24 25]
+
+    idx  occ    energy  fragpop  valence  spread   MP2 nat occ   composition
+      0  2.0   -1.5018    0.983    0.983    1.95                C89:0.16 O90:0.77
+      1  2.0   -1.4440    0.983    0.962    1.69                C89:0.39 O90:0.50 N91:0.10
+      2  2.0   -1.2265    0.947    0.973    2.02                C89:0.21 N91:0.72
+      3  2.0   -1.1501    0.997    0.981    1.66                O139:0.65 H140:0.15 H141:0.20
+      4  2.0   -0.8429    0.948    0.950    2.17                C89:0.22 O90:0.40 N91:0.32
+      5  2.0   -0.8247    0.986    0.977    1.40                O139:0.59 H140:0.22 H141:0.17
+      6  2.0   -0.7527    0.966    0.978    1.98                C89:0.22 O90:0.61 N91:0.13
+      7  2.0   -0.7437    0.974    0.967    1.43                H98:0.36 O97:0.61
+      8  2.0   -0.7302    0.931    0.982    1.29                O97:0.89
+      9  2.0   -0.6547    0.968    0.995    1.30                C89:0.11 O90:0.86
+     10  2.0   -0.6495    0.950    0.991    1.27                O139:0.87
+     11  2.0   -0.6474    0.957    0.978    1.79                O97:0.92
+     12  2.0   -0.5855    0.987    0.991    1.72                O139:0.93
+     13  0.0   -0.1603    0.949    0.935    2.31      0.03465   C89:0.57 O90:0.22 N91:0.16
+     14  0.0   -0.1532    0.942    0.933    1.96      0.01545   C89:0.43 O90:0.35 N91:0.17
+     15  0.0   -0.1524    0.889    0.840    2.21      0.01354   C89:0.49 O90:0.20 N91:0.20
+     16  0.0   -0.1515    0.981    0.975    2.19      0.01187   O139:0.37 H140:0.23 H141:0.38
+     17  0.0   -0.1441    0.945    0.929    2.43      0.00949   O139:0.31 H140:0.37 H141:0.27
+     18  0.0   -0.1394    0.955    0.959    2.00      0.00852   H98:0.57 O97:0.35
+     19  0.0   -0.1381    0.514    0.259    2.60      0.00505   C89:0.34 O90:0.06 N91:0.12
+     20  0.0   -0.1254    0.401    0.139    1.94      0.00127   O97:0.38
+     21  0.0   -0.1239    0.368    0.101    2.21      0.00045   N91:0.35
+     22  0.0   -0.1221    0.481    0.147    2.24      0.00043   C89:0.06 N91:0.41
+     23  0.0   -0.1211    0.471    0.163    2.10      0.00000   N62:0.47
+     24  0.0   -0.1188    0.388    0.102    2.10      0.00000   N62:0.39
+     25  0.0   -0.1181    0.405    0.219    2.52      0.00000   N62:0.40
+    fragment population: occupied min 0.931, virtual min 0.368 mean 0.668; virtual valence weight 6.70
+
+reference determinant from the CAS integrals = 15539.3404839941
+embedded HF energy                           = 15539.3404839941
+mismatch                                     = -7.276e-12
+QM nuclei <-> MM term                        = +161.6148385006
+ecore already carries the QM/MM nuclear term (CASCI seeded from emb_hf)
+
+ecore (from get_mo_integrals) = 15648.0557140292
+ecore after the check        = 15648.0557140292
+env + embedding corrections  = -19752.2457523985
+total constant to add to the CAS Hamiltonian = -4104.1900383693
+
+wrote /home/di54juv/AUGUST2026/19AUG_R_T1_TH_E/aGPCR_R_T1_TH_E_gromacs_cp2k_structures/system_setup/global_R_free/spin_integrals_R_free.h5
+Finished calculation
+<sys>:0: ResourceWarning: unclosed file <_io.BufferedRandom name='/tmp/tmpznlgv7if'>
