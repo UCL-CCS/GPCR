@@ -276,6 +276,39 @@ def sparsified_sampling(
     return np.array(indices_out, dtype=int), np.array(angles_out)
 
 
+def _apply_exp_pauli(k, q, theta: float, pauli_word: str) -> None:
+    """Apply ``exp(i * theta * P)`` as H / S†, CNOT ladder, Rz, uncompute.
+
+    Drop-in for CUDA-Q ``exp_pauli``: identities are skipped, ``Rz(-2*theta)``
+    is applied on the last non-identity qubit. ``exp(i θ I)`` is a no-op.
+    """
+    support = [(i, p) for i, p in enumerate(pauli_word) if p != "I"]
+    if not support:
+        return
+
+    for i, p in support:
+        if p == "Y":
+            k.sdg(q[i])
+            k.h(q[i])
+        elif p == "X":
+            k.h(q[i])
+
+    for (i, _), (j, _) in zip(support[:-1], support[1:]):
+        k.cx(q[i], q[j])
+
+    k.rz(-2.0 * float(theta), q[support[-1][0]])
+
+    for (i, _), (j, _) in zip(reversed(support[:-1]), reversed(support[1:])):
+        k.cx(q[i], q[j])
+
+    for i, p in reversed(support):
+        if p == "Y":
+            k.h(q[i])
+            k.s(q[i])
+        elif p == "X":
+            k.h(q[i])
+
+
 def build_sparsto_kernel_instance(
     *,
     num_qubits: int,
@@ -284,9 +317,10 @@ def build_sparsto_kernel_instance(
     sampled_indices: Sequence[int],
     circuit_angles: Sequence[float],
 ):
-    """Build one concrete CUDA-Q kernel: reference state + sampled ``exp_pauli`` rotations.
+    """Build one concrete CUDA-Q kernel: reference state + sampled Pauli gadgets.
 
     ``paulistrings`` are dense Pauli words like ``"IXYZ..."`` (length ``num_qubits``).
+    Each sampled term is ``exp(i * angle * P)``, matching CUDA-Q ``exp_pauli``.
     """
     import cudaq
 
@@ -298,7 +332,7 @@ def build_sparsto_kernel_instance(
             k.x(q[qi])
 
     for idx, angle in zip(sampled_indices, circuit_angles):
-        k.exp_pauli(float(angle), q, paulistrings[idx])
+        _apply_exp_pauli(k, q, float(angle), paulistrings[idx])
 
     k.mz(q)
     return k
@@ -336,7 +370,7 @@ def get_sparsto_kernel_instance_generator(
             paulistrings=paulistrings,
             sampled_indices=inds,
             circuit_angles=np.asarray(angles).real,
-        )
+        ), list(zip(inds, angles))
 
     return _make_kernel
 
@@ -354,6 +388,7 @@ def build_sparsto_kernels_per_ref(
 ):
     """Build SparSto kernels grouped by reference (skips zero-allocation refs)."""
     per_ref_kernels = []
+    per_ref_samples = []
     for ref_det, n_inst in zip(reference_dets, allocation):
         if int(n_inst) == 0:
             continue
@@ -366,5 +401,12 @@ def build_sparsto_kernels_per_ref(
             t=float(t),
             n_samples=n_samples,
         )
-        per_ref_kernels.append([gen() for _ in range(int(n_inst))])
-    return per_ref_kernels
+        _per_ref_kernels = []
+        _per_ref_samples = []
+        for _ in range(int(n_inst)):
+            kernel, sampled_data = gen()
+            _per_ref_kernels.append(kernel)
+            _per_ref_samples.append(sampled_data)
+        per_ref_kernels.append(_per_ref_kernels)
+        per_ref_samples.append(_per_ref_samples)
+    return per_ref_kernels, per_ref_samples
