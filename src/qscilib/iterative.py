@@ -1,14 +1,13 @@
+import os
+import numpy as np
 from numpy.typing import NDArray
 from datetime import datetime
 from pathlib import Path
 import ferrmion as fr
-import numpy as np
 from pyscf import ao2mo
 from symmer.operators import PauliwordOp
 import cudaq
-
 from qscilib.frontierflux import FrontierFlux
-
 from qscilib.circuit import (
     allocate_instances,
     frontier_bias_pvec,
@@ -62,6 +61,7 @@ class IterativeQSCI:
         solver_class: type[DiceSolver] = DiceSolver,
         verbose: bool = True,
         temp_dir: str = "temp",
+        mpi_ranks: int = None,
     ) -> None:
         """ """
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -69,7 +69,6 @@ class IterativeQSCI:
         self.temp_dir.mkdir(parents=True, exist_ok=True)
         self._qsci_trace = None
         self._itcount = 0
-
         self.h1_mo = h1_mo
         self.eri_mo = eri_mo
         self.norb = norb
@@ -77,11 +76,14 @@ class IterativeQSCI:
         self.nelec = nelec
         self.ecore = ecore
         self.verbose = verbose
-        
         self.prepare_encoded_hamiltonians()
-
         # initialize the solver
-        self.solver = solver_class.from_integrals(h1_mo, eri_mo, norb, nelec, ecore)
+        if mpi_ranks is None:
+            mpi_ranks = os.cpu_count()
+        self.solver = solver_class.from_integrals(
+            h1_mo, eri_mo, norb, nelec, ecore,
+            mpi_prefix=f"mpirun -np {mpi_ranks}",
+        )
         self.amps = np.array([])
         self.states = np.array([])
 
@@ -211,7 +213,7 @@ class IterativeQSCI:
             mode = "async (sample_async)" if async_dispatch else "sync (sample)"
             print(f"> CUDA-Q sampling via {mode} on target '{target.name}'")
             
-        per_ref_kernels = build_sparsto_kernels_per_ref(
+        per_ref_kernels, per_ref_samples = build_sparsto_kernels_per_ref(
             self.paulistrings_topphatt,
             self.coeffs_topphatt,
             self.num_qubits,
@@ -269,6 +271,7 @@ class IterativeQSCI:
             refs_encoded=refs_topphatt,
             pvec=pvec,
             n_per_ref=n_per_ref,
+            per_ref_samples=np.array(per_ref_samples, dtype=object),
             n_jobs=flat_idx,
             dispatch_mode=np.asarray(dispatch_mode),
             target_name=np.asarray(target.name),
@@ -354,12 +357,16 @@ class IterativeQSCI:
         Extract new configurations from fock state measurements.
         """
         meas_data = np.load(self.temp_dir / f"measurement_data_{self._itcount}.npz")
+        confs_to_expand = self.states[self.amps > self.eps_screen]
 
         new_configs = []
 
         for idx in range(meas_data["n_refs"]):
             measurements = meas_data[f"measurements_{idx}"]
             populations = meas_data[f"populations_{idx}"]
+            # Rescale populations to [0, 1]
+            populations -= populations.min()
+            populations /= populations.max()
             # identify any measurements that are already valid configs:
             # in_sector = itsolver.solver.filter_configurations(measurements_decoded)
             # NOTE: no need to filter as the recovery scheme should already capture those configs
@@ -375,7 +382,8 @@ class IterativeQSCI:
             )
             new_configs.append(recovered)
             # Population-biased expansion
-            confs_to_expand = self.states[self.amps > self.eps_screen]
+            confs_to_expand_plus_recovered = np.vstack([confs_to_expand, recovered])
+            confs_to_expand_plus_recovered = np.unique(confs_to_expand_plus_recovered, axis=0)
             orbital_bias = qubit_population_bias(
                 populations, bias=self.pop_bias
             )
@@ -385,7 +393,7 @@ class IterativeQSCI:
                 self.norb,
                 self.nelec,
                 orbital_bias,
-                confs_to_expand,
+                confs_to_expand_plus_recovered,
                 epsilon1=self.eps_screen,
                 mode=self.pop_mode,
                 maxiter=1,
@@ -585,3 +593,28 @@ def process_samples_per_ref(encoding: fr.JordanWigner, samples_per_ref, *, shots
         pops_avg_per_ref.append(np.vstack(pops_gather).mean(axis=0))
         
     return meas_per_ref, pops_avg_per_ref
+
+def estimate_max_time(self, t_init=0.1, max_depth=200, tol=25) -> float:
+    """ Estimates the maximum time for a given maximum depth.
+        This time will also depend on the compilation error eps_evolution.
+    """
+    t = t_init
+    current_depth = 0
+    while abs(current_depth - max_depth) > tol:
+        n_samples, alloc, refs = self.get_sampling_allocation(t, self.coeffs_topphatt)
+        refs_topphatt = np.asarray([self.encoding.hartree_fock_state(ref) for ref in refs])
+        per_ref_kernels, _ = build_sparsto_kernels_per_ref(
+            self.paulistrings_topphatt,
+            self.coeffs_topphatt,
+            self.num_qubits,
+            reference_dets=refs_topphatt,
+            allocation=alloc,
+            pvec=np.clip(np.abs(self.coeffs_topphatt), 0, 1),
+            t=t,
+            n_samples=n_samples,
+        )
+        current_depth = max([cudaq.estimate_resources(qc).depth for qc in per_ref_kernels[0]])
+        t /= (current_depth / max_depth)        
+        if self.verbose: print(t, current_depth)
+    
+    return t
