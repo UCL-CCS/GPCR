@@ -1,0 +1,15 @@
+# Third-party dependencies for beast_deploy_2/, compiled from its actual
+# imports. Unpinned -- run `pip freeze` in the working gpcr2 conda env and
+# pin exact versions here if strict reproducibility is needed.
+cudaq
+qiskit
+qiskit-iqm
+iqm-error-reduction-tools
+h5py
+numpy
+matplotlib
+
+# Not on PyPI -- installed in editable mode from its own source checkout
+# (see GPCR-ferrmion_integration/src/qscilib), not bundled with this folder.
+# Required by run_gpcr_relay_beast.py (from qscilib.iterative import IterativeQSCI).
+# pip install -e /path/to/GPCR-ferrmion_integration
