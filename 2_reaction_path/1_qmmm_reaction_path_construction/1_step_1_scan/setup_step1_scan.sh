@@ -2,14 +2,7 @@
 #
 # setup_step1_scan.sh
 #
-# Relaxed PES scan with v10 QM region (v9 convergence + GLU:213)
-#
-# v10 changes from v9:
-#   - QM region from 0_qm_selection (~140+ atoms, includes GLU:213)
-#   - QM charge: -1 (deprotonated GLU:213)
-#   - Corridor waters between GLU:213 and GPS
-#   - Same convergence as v9 (emtol=500, EPS_SCF=1e-7)
-#   - Same grid as v9 (0.02 nm steps)
+# Relaxed PES scan
 #
 # Reaction coordinates (unchanged):
 #   rc1: N-H (His381:ND1 - Thr383:HG1) — proton transfer
@@ -63,10 +56,10 @@ CP2K_LINK_GENERATOR="${HELPERS}/generate_cp2k_links.py"
 QM_CHARGE=-1
 
 # ============================================================================
-# FROZEN ATOM / SCAN CONFIGURATION (same as v9)
+# FROZEN ATOM / SCAN CONFIGURATION
 # ============================================================================
 
-FREEZE_CUTOFF=0.5
+FREEZE_CUTOFF=0.5 # was set to 0.5 for paper, but this required rerunning as the T1 corner was cut requiring a manual new start - consider putting to 0.6
 QM_GROUP_NAME="QMatoms"
 
 RC1_MIN=0.10;  RC1_MAX=0.24;  RC1_STEP=0.02
