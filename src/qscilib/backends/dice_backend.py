@@ -340,6 +340,7 @@ class DiceSolver(SCISolver):
         sampleN: int = 200,
         targetError: float = 1e-4,
         epsilon2Large: float | None = None,
+        max_write: int = 10_000_000,
     ) -> None:
         """Run a standard Dice heat-bath (HCI) calculation to convergence.
 
@@ -370,7 +371,7 @@ class DiceSolver(SCISolver):
             seed,
             epsilon1=float(epsilon1),
             maxiter=self.maxiter if maxiter is None else int(maxiter),
-            max_write=1_000_000,
+            max_write=max_write,
             epsilon2=None if epsilon2 is None else float(epsilon2),
             deterministic=bool(deterministic),
             nPTiter=int(nPTiter),
