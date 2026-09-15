@@ -33,7 +33,8 @@ def recover_particle_number(
     max_hamming: int = 2,
     greedy: bool = True,
     rng: np.random.Generator | None = None,
-) -> NDArray[np.bool_]:
+    frequencies: NDArray | None = None,
+) -> NDArray[np.bool_] | tuple[NDArray[np.bool_], NDArray[np.floating]]:
     """Recover determinants that miss the target particle sector by a few flips.
 
     Measurements on noisy hardware (or deep circuits) often leave the correct
@@ -66,19 +67,32 @@ def recover_particle_number(
         Deterministic (highest-prior) flips if ``True``; otherwise sample.
     rng:
         NumPy generator used when ``greedy=False``.
+    frequencies:
+        Optional length-``K`` shot counts aligned with ``configurations``.
+        When given, counts of source rows that map to the same recovered
+        determinant are summed and returned alongside the unique rows.
 
     Returns
     -------
     recovered:
         ``(k, 2 * norb)`` unique boolean determinants in the target sector.
+        If ``frequencies`` is supplied, a ``(recovered, weights)`` pair.
     """
     bits = np.atleast_2d(np.asarray(configurations, dtype=bool))
+    freq = None if frequencies is None else np.asarray(frequencies, dtype=float).ravel()
     if bits.size == 0:
-        return bits.reshape(0, bits.shape[-1] if bits.ndim == 2 else 0)
+        empty = bits.reshape(0, bits.shape[-1] if bits.ndim == 2 else 0)
+        if freq is None:
+            return empty
+        return empty, np.empty(0, dtype=float)
 
     n_spinorb = bits.shape[1]
     if n_spinorb % 2:
         raise ValueError(f"expected even number of spin-orbitals, got {n_spinorb}")
+    if freq is not None and freq.size != bits.shape[0]:
+        raise ValueError(
+            f"frequencies length {freq.size} != number of configurations {bits.shape[0]}"
+        )
     na_t, nb_t = int(nelec[0]), int(nelec[1])
     p = np.asarray(populations, dtype=float).ravel()
     if p.size != n_spinorb:
@@ -90,12 +104,15 @@ def recover_particle_number(
     alpha = np.arange(0, n_spinorb, 2)
     beta = np.arange(1, n_spinorb, 2)
     out = []
-    for row in bits:
+    kept_freq = []
+    for i, row in enumerate(bits):
         da = int(row[alpha].sum()) - na_t
         db = int(row[beta].sum()) - nb_t
         dist = abs(da) + abs(db)
         if dist == 0:
             out.append(row.copy())
+            if freq is not None:
+                kept_freq.append(freq[i])
             continue
         if dist > max_hamming:
             continue
@@ -124,12 +141,23 @@ def recover_particle_number(
         else:
             if int(fixed[alpha].sum()) == na_t and int(fixed[beta].sum()) == nb_t:
                 out.append(fixed)
+                if freq is not None:
+                    kept_freq.append(freq[i])
 
     if not out:
-        return np.empty((0, n_spinorb), dtype=bool)
+        empty = np.empty((0, n_spinorb), dtype=bool)
+        if freq is None:
+            return empty
+        return empty, np.empty(0, dtype=float)
     arr = np.asarray(out, dtype=bool)
-    keep, _ = unique_boolean_rows(arr)
-    return arr[keep]
+    keep, inverse = unique_boolean_rows(arr)
+    unique_arr = arr[keep]
+    if freq is None:
+        return unique_arr
+    weights = np.bincount(
+        inverse, weights=np.asarray(kept_freq, dtype=float), minlength=len(keep)
+    )
+    return unique_arr, weights
 
 
 def spin_to_spatial_populations(

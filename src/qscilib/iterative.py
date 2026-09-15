@@ -16,7 +16,11 @@ from qscilib.circuit import (
     build_sparsto_kernels_per_ref,
 )
 from qscilib.backends.dice_backend import DiceSolver
-from qscilib.expansion import propose_configurations, recover_particle_number
+from qscilib.expansion import (
+    propose_configurations,
+    recover_particle_number,
+    spin_to_spatial_populations,
+)
 from qscilib.solver import SCISolver
 
 
@@ -43,14 +47,18 @@ class IterativeQSCI:
     # and \Pi_S is the projector onto the support of the wavefunction
     alpha: float = 1.5  # Front biasing parameter
     g_eps: float = 0.01  # Front biasing epsilon
-    eps_screen: float = 1e-3  # Screening threshold for population expansion
+    eps_screen: float = 1e-3  # Amplitude cut for which CI dets to expand from
+    eps_expand: float = 1e-3  # Dice heat-bath cut on population-reweighted integrals
     eps_evolution: float = 0.1  # Time step for circuit sampling
     trunc_thresh: float = 1e-6  # Truncation threshold for wavefunction
     alloc_power: float = 0.5  # Allocation power for circuit instances
     shots: int = 2048  # Number of shots for circuit sampling
-    pop_mode: str = "product"  # Population expansion mode
+    pop_mode: str = "mean"  # Population expansion mode
     pop_bias: float = 1.0  # Population bias for qubit population dynamics
-
+    pop_floor: float = 0.2  # Activity floor after p(1-p) normalisation
+    n_recovered_seed: int = 20  # Recovered dets kept in the quantum Dice seed
+    freq_contrast: float = 1.5  # min max/mean frequency ratio to treat counts as peaked
+    
     def __init__(
         self,
         h1_mo: NDArray[np.floating],
@@ -311,14 +319,20 @@ class IterativeQSCI:
             n_per_ref=n_per_ref,
             dispatch_mode=dispatch_mode,
         )
-        measurements_pooled, population_avg_per_ref = process_samples_per_ref(
-            self.encoding,
-            samples_per_ref,
-            shots=shots,
+        measurements_pooled, population_avg_per_ref, frequencies_per_ref = (
+            process_samples_per_ref(
+                self.encoding,
+                samples_per_ref,
+                shots=shots,
+            )
         )
-        if len(measurements_pooled) != len(population_avg_per_ref):
+        if not (
+            len(measurements_pooled)
+            == len(population_avg_per_ref)
+            == len(frequencies_per_ref)
+        ):
             raise ValueError(
-                "measurements_pooled and population_avg_per_ref must have the same length"
+                "measurements, populations, and frequencies must have the same length"
             )
 
         # Save all scalar and shared parameters once
@@ -340,11 +354,12 @@ class IterativeQSCI:
             pvec=sub["pvec"],
         )
         # Add each measurement and population result under its own key for each ref
-        for idx, (meas, pop) in enumerate(
-            zip(measurements_pooled, population_avg_per_ref)
+        for idx, (meas, pop, freq) in enumerate(
+            zip(measurements_pooled, population_avg_per_ref, frequencies_per_ref)
         ):
             save_dict[f"measurements_{idx}"] = meas
             save_dict[f"populations_{idx}"] = pop
+            save_dict[f"frequencies_{idx}"] = freq
         np.savez(self.temp_dir / f"measurement_data_{self._itcount}.npz", **save_dict)
         if self.verbose:
             print(
@@ -353,57 +368,90 @@ class IterativeQSCI:
             )
 
     def extract_new_configurations(self) -> NDArray[np.bool]:
-        """
-        Extract new configurations from fock state measurements.
+        """Recover measurements and run two occupancy-biased Dice expansions.
+
+        Recovered bitstrings are always added to the variational space. Dice
+        heat-bath is then called twice per circuit reference, never on a mixed
+        seed: once from the screened CI determinants, and once from the circuit
+        reference plus a small recovered subset (frequency-ranked when shot
+        counts are peaked, otherwise nearest in Hamming distance to the ref).
         """
         meas_data = np.load(self.temp_dir / f"measurement_data_{self._itcount}.npz")
-        confs_to_expand = self.states[self.amps > self.eps_screen]
+        refs = np.asarray(meas_data["refs"], dtype=bool)
+        if self.states.size:
+            confs_to_expand = self.states[self.amps > self.eps_screen]
+        else:
+            confs_to_expand = np.empty((0, self.num_qubits), dtype=bool)
 
         new_configs = []
 
-        for idx in range(meas_data["n_refs"]):
-            measurements = meas_data[f"measurements_{idx}"]
-            populations = meas_data[f"populations_{idx}"]
-            # Rescale populations to [0, 1]
-            populations -= populations.min()
-            populations /= populations.max()
-            # identify any measurements that are already valid configs:
-            # in_sector = itsolver.solver.filter_configurations(measurements_decoded)
-            # NOTE: no need to filter as the recovery scheme should already capture those configs
-            #       (i.e. those with Hamming distance = 0). We perform here just to check how many
-            #       additional configs were recovered beyond those already in the sector.
-            # recover any near-miss bitstrings using the populations to rebias:
-            recovered = recover_particle_number(
+        for idx in range(int(meas_data["n_refs"])):
+            measurements = np.asarray(meas_data[f"measurements_{idx}"], dtype=bool)
+            populations = np.asarray(meas_data[f"populations_{idx}"], dtype=float)
+            freq_key = f"frequencies_{idx}"
+            if freq_key in meas_data.files:
+                frequencies = np.asarray(meas_data[freq_key], dtype=float)
+            else:
+                frequencies = np.ones(len(measurements), dtype=float)
+
+            p_rec = populations.astype(float, copy=True)
+            p_span = float(p_rec.max() - p_rec.min()) if p_rec.size else 0.0
+            if p_span > 0.0:
+                p_rec = (p_rec - p_rec.min()) / p_span
+
+            recovered, rec_weights = recover_particle_number(
                 measurements,
                 self.nelec,
-                populations,
+                p_rec,
                 max_hamming=self.max_hamming,
                 greedy=True,
+                frequencies=frequencies,
             )
-            new_configs.append(recovered)
-            # Population-biased expansion
-            confs_to_expand_plus_recovered = np.vstack([confs_to_expand, recovered])
-            confs_to_expand_plus_recovered = np.unique(confs_to_expand_plus_recovered, axis=0)
+            if recovered.size:
+                new_configs.append(recovered)
+
+            spat = spin_to_spatial_populations(populations, self.norb)
             orbital_bias = qubit_population_bias(
-                populations, bias=self.pop_bias
+                spat, bias=self.pop_bias, floor=self.pop_floor
             )
-            proposals = propose_configurations(
-                self.h1_mo,
-                self.eri_mo,
-                self.norb,
-                self.nelec,
-                orbital_bias,
-                confs_to_expand_plus_recovered,
-                epsilon1=self.eps_screen,
+            propose_kw = dict(
+                h1=self.h1_mo,
+                eri=self.eri_mo,
+                norb=self.norb,
+                nelec=self.nelec,
+                populations=orbital_bias,
+                epsilon1=self.eps_expand,
                 mode=self.pop_mode,
                 maxiter=1,
             )
-            new_configs.append(proposals)
+            if confs_to_expand.size:
+                new_configs.append(
+                    propose_configurations(reference_configs=confs_to_expand, **propose_kw)
+                )
 
-        # stack and remove duplicates
-        new_configs = np.vstack(new_configs)
-        new_configs = np.unique(new_configs, axis=0)
-        return new_configs
+            ref_i = np.asarray(refs[idx] if refs.ndim == 2 else refs, dtype=bool)
+            selected = select_recovered_seed(
+                recovered,
+                rec_weights,
+                ref_i,
+                n_keep=self.n_recovered_seed,
+                freq_contrast=self.freq_contrast,
+            )
+            seed_q = ref_i[None, :]
+            if selected.size:
+                seed_q = np.vstack([seed_q, selected])
+            keep, _ = unique_boolean_rows(seed_q)
+            seed_q = seed_q[keep]
+            new_configs.append(
+                propose_configurations(reference_configs=seed_q, **propose_kw)
+            )
+
+        nonempty = [c for c in new_configs if np.asarray(c).size]
+        if not nonempty:
+            return np.empty((0, self.num_qubits), dtype=bool)
+        stacked = np.vstack(nonempty)
+        keep, _ = unique_boolean_rows(stacked)
+        return stacked[keep]
 
     def solve_expanded_subspace(self, new_configs: NDArray[np.bool]) -> None:
         """
@@ -469,8 +517,8 @@ class IterativeQSCI:
             meta_path = self.construct_and_submit_circuits(t=t)
             self.save_measurements_and_qubit_populations(meta_path=meta_path)
 
-            # Extract new configurations from measurements. this includes a Hamming-based
-            # recovery of near-miss bitstrings, and a qubit population biased expansion.
+            # Recover near-miss bitstrings, then occupancy-biased expansion from
+            # screened CI dets and (separately) from the circuit ref + recovered seed.
             new_configs = self.extract_new_configurations()
 
             # Add the new configurations to the solver and run the configuration interaction
@@ -505,13 +553,54 @@ def get_fermionic_hamiltonian(h1, eri, ecore, norb) -> fr.core.FermionHamiltonia
     fham = fr.molecular_hamiltonian(h1s, 0.5*h2s, float(ecore))
     return fham
 
-def qubit_population_bias(p, noise=1e-4, bias=1.0):
-    """Biasing weight in [0, 1]; bias>0 promotes fractionally occupied orbitals."""
+def qubit_population_bias(p, noise=1e-4, bias=1.0, floor=0.2):
+    """Biasing weight in [0, 1]; bias>0 promotes fractionally occupied orbitals.
+
+    ``floor`` is applied after normalisation so core/virtual orbitals keep a
+    residual weight instead of having their integrals zeroed.
+    """
     flatten = len(np.asarray(p).shape) == 1
     p = np.asarray(p, dtype=float).reshape(-1, np.asarray(p).shape[-1])
     f = p * (1 - p) + noise
     f = (f / np.max(f, axis=1)[:, None]) ** bias
+    if floor:
+        f = np.clip(f, floor, 1.0)
     return f.flatten() if flatten else f
+
+
+def select_recovered_seed(
+    recovered: NDArray[np.bool],
+    weights: NDArray[np.floating],
+    ref: NDArray[np.bool],
+    *,
+    n_keep: int,
+    freq_contrast: float,
+) -> NDArray[np.bool]:
+    """Choose a small recovered subset for the quantum Dice seed.
+
+    Peaked shot counts (``max/mean >= freq_contrast`` and ``max > 1``) keep the
+    most frequent recovered dets. Otherwise ranks by Hamming distance to the
+    circuit reference so a singleton/depolarized cloud is not sampled arbitrarily.
+    """
+    recovered = np.asarray(recovered, dtype=bool)
+    if recovered.size == 0:
+        return recovered.reshape(0, recovered.shape[-1] if recovered.ndim == 2 else 0)
+    weights = np.asarray(weights, dtype=float).ravel()
+    n_keep = max(int(n_keep), 0)
+    if n_keep == 0:
+        return recovered[:0]
+    mean = float(weights.mean()) if weights.size else 0.0
+    peaked = (
+        weights.size
+        and mean > 0.0
+        and float(weights.max()) > 1.0
+        and float(weights.max()) / mean >= float(freq_contrast)
+    )
+    if peaked:
+        order = np.argsort(weights)[::-1]
+    else:
+        order = np.argsort((recovered != np.asarray(ref, dtype=bool)).sum(axis=1))
+    return recovered[order[: min(n_keep, len(order))]]
 
 
 def _cudaq_use_async_dispatch(use_async: bool | None = None) -> bool:
@@ -569,13 +658,14 @@ def collect_job_samples(job_dir: Path, *, n_per_ref: np.ndarray, dispatch_mode: 
 
 
 def process_samples_per_ref(encoding: fr.JordanWigner, samples_per_ref, *, shots: int):
-    """Convert per-ref sample results into unique bitstrings and mean populations."""
+    """Convert per-ref sample results into unique bitstrings, counts, and mean populations."""
     
-    meas_per_ref, pops_avg_per_ref = [], []
+    meas_per_ref, pops_avg_per_ref, freqs_per_ref = [], [], []
     
     for samples in samples_per_ref:
         meas_gather = []
         pops_gather = []
+        freq_gather = []
         for sample in samples:
             # cudaq.SampleResult or list[(bitstring, frequency)] from sync store
             items = sample.items() if hasattr(sample, "items") else sample
@@ -585,14 +675,19 @@ def process_samples_per_ref(encoding: fr.JordanWigner, samples_per_ref, *, shots
             bits = encoding.decode(bits)
             freqs = np.asarray(frequencies, dtype=float)
             meas_gather.append(bits)
+            freq_gather.append(freqs)
             pops_gather.append(np.sum(bits * (freqs[:, None] / shots), axis=0))
 
         meas = np.vstack(meas_gather)
-        keep, _ = unique_boolean_rows(meas)
+        freqs = np.concatenate(freq_gather)
+        keep, inverse = unique_boolean_rows(meas)
         meas_per_ref.append(meas[keep])
+        freqs_per_ref.append(
+            np.bincount(inverse, weights=freqs, minlength=len(keep))
+        )
         pops_avg_per_ref.append(np.vstack(pops_gather).mean(axis=0))
         
-    return meas_per_ref, pops_avg_per_ref
+    return meas_per_ref, pops_avg_per_ref, freqs_per_ref
 
 def estimate_max_time(self, t_init=0.1, max_depth=200, tol=25) -> float:
     """ Estimates the maximum time for a given maximum depth.
