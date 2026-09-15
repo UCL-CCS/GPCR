@@ -39,24 +39,24 @@ class IterativeQSCI:
 
     """
 
-    n_refs: int = 4  # Number of reference determinants for sampling init at each step
-    n_circuit_instances: int = 15  # Circuit instance budget for allocate at each step
+    n_refs: int = 1  # HF-only populations for the short-t QPU batch on GPCR
+    n_circuit_instances: int = 80  # Circuit instance budget for allocate at each step
     max_hamming: int = 2  # Maximum Hamming distance for recovery
     # in pvec for SparSto biasing: $p_l \propto |c_l|(g_l+\epsilon_g)^\alpha$
     # where g_l is the flux function g_l = || (I - \Pi_S) P_l\, |\psi> ||
     # and \Pi_S is the projector onto the support of the wavefunction
     alpha: float = 1.5  # Front biasing parameter
     g_eps: float = 0.01  # Front biasing epsilon
-    eps_screen: float = 1e-3  # Amplitude cut for which CI dets to expand from
-    eps_expand: float = 1e-3  # Dice heat-bath cut on population-reweighted integrals
-    eps_evolution: float = 0.1  # Time step for circuit sampling
+    eps_screen: float = 1e-4  # Amplitude cut for which CI dets to expand from
+    eps_expand: float = 5e-5  # Dice heat-bath cut on population-reweighted integrals
+    eps_evolution: float = 0.1  # Compilation error; keep shallow qDRIFT
     trunc_thresh: float = 1e-6  # Truncation threshold for wavefunction
     alloc_power: float = 0.5  # Allocation power for circuit instances
-    shots: int = 2048  # Number of shots for circuit sampling
+    shots: int = 4096  # Raise further on the QPU if the shot budget allows
     pop_mode: str = "mean"  # Population expansion mode
     pop_bias: float = 1.0  # Population bias for qubit population dynamics
     pop_floor: float = 0.2  # Activity floor after p(1-p) normalisation
-    n_recovered_seed: int = 20  # Recovered dets kept in the quantum Dice seed
+    n_recovered_seed: int = 100  # Recovered dets kept in the quantum Dice seed
     freq_contrast: float = 1.5  # min max/mean frequency ratio to treat counts as peaked
     
     def __init__(
