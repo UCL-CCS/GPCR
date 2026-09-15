@@ -39,7 +39,7 @@ class IterativeQSCI:
 
     """
 
-    n_refs: int = 1  # HF-only populations for the short-t QPU batch on GPCR
+    n_refs: int = 3  # Number of reference populations for the short-t QPU batch
     n_circuit_instances: int = 80  # Circuit instance budget for allocate at each step
     max_hamming: int = 2  # Maximum Hamming distance for recovery
     # in pvec for SparSto biasing: $p_l \propto |c_l|(g_l+\epsilon_g)^\alpha$
