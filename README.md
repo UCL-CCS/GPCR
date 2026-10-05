@@ -1,5 +1,7 @@
 # qscilib
 
+`pip install git+https://github.com/UCL-CCS/GPCR.git`
+
 - `src/qscilib/circuit.py` — backend-agnostic stochastic circuit compilation (SparSto/qDRIFT
   sampling, frontier-flux biasing, CUDA-Q kernels). See `src/README.md`.
 - `src/qscilib/solver.py` — the `SCISolver` interface, a `TemplateSCISolver` skeleton, and the
